@@ -106,17 +106,26 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
   );
   const [users, setUsers] = useState<UserProfile[]>(DEFAULT_DRIVERS_AND_USERS);
 
-  // Load local storage cache first for instant zero-latency UI
+  // Load local storage cache first for instant zero-latency UI, or refresh demo dates to client Date.now()
   useEffect(() => {
     try {
+      const now = Date.now();
       const c = localStorage.getItem(LS_KEYS.CATEGORIES);
       if (c) setCategories(JSON.parse(c));
       const u = localStorage.getItem(LS_KEYS.UNITS);
       if (u) setUnits(JSON.parse(u));
       const b = localStorage.getItem(LS_KEYS.BOOKINGS);
-      if (b) setBookings(JSON.parse(b));
+      if (b) {
+        setBookings(JSON.parse(b));
+      } else {
+        setBookings(getInitialDemoBookings(now));
+      }
       const bl = localStorage.getItem(LS_KEYS.BLOCKOUTS);
-      if (bl) setBlockouts(JSON.parse(bl));
+      if (bl) {
+        setBlockouts(JSON.parse(bl));
+      } else {
+        setBlockouts(getInitialDemoBlockouts(now));
+      }
       const us = localStorage.getItem(LS_KEYS.USERS);
       if (us) setUsers(JSON.parse(us));
     } catch {

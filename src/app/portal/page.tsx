@@ -62,7 +62,10 @@ export default function CustomerPortalPage() {
     );
   }, [bookings, activeCustomer]);
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const [todayStr, setTodayStr] = useState("2025-11-28");
+  React.useEffect(() => {
+    setTodayStr(new Date().toISOString().split("T")[0]);
+  }, []);
 
   const categorizedBookings = useMemo(() => {
     const past: Booking[] = [];

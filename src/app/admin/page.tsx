@@ -86,26 +86,25 @@ export default function AdminDashboardPage() {
 
   // Calendar sub-view state
   const [calendarMode, setCalendarMode] = useState<"gantt" | "month">("gantt");
-  const [timelineStart, setTimelineStart] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 2);
-    return d.toISOString().split("T")[0];
-  });
+  const [todayIso, setTodayIso] = useState("2025-11-28");
+  const [timelineStart, setTimelineStart] = useState("2025-11-26");
 
   // New Block-Out Modal State
   const [showBlockoutModal, setShowBlockoutModal] = useState(false);
   const [blockUnitId, setBlockUnitId] = useState(units[0]?.id || "");
-  const [blockStart, setBlockStart] = useState(
-    new Date().toISOString().split("T")[0]
-  );
-  const [blockEnd, setBlockEnd] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 2);
-    return d.toISOString().split("T")[0];
-  });
+  const [blockStart, setBlockStart] = useState("2025-11-28");
+  const [blockEnd, setBlockEnd] = useState("2025-11-30");
   const [blockReason, setBlockReason] = useState(
     "Scheduled Fridge Servicing & Calibration"
   );
+
+  React.useEffect(() => {
+    const now = Date.now();
+    setTodayIso(new Date(now).toISOString().split("T")[0]);
+    setTimelineStart(new Date(now - 2 * 86400000).toISOString().split("T")[0]);
+    setBlockStart(new Date(now).toISOString().split("T")[0]);
+    setBlockEnd(new Date(now + 2 * 86400000).toISOString().split("T")[0]);
+  }, []);
 
   // New Physical Unit Modal State
   const [showAddUnitModal, setShowAddUnitModal] = useState(false);
@@ -918,8 +917,7 @@ export default function AdminDashboardPage() {
                     </th>
                     {timelineDays.map((day) => {
                       const dObj = new Date(day + "T00:00:00");
-                      const isToday =
-                        day === new Date().toISOString().split("T")[0];
+                      const isToday = day === todayIso;
                       return (
                         <th
                           key={day}

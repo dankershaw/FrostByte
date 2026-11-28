@@ -56,20 +56,6 @@ const SURFACE_LEVELS: SurfaceLevelOption[] = [
   "Hill",
 ];
 
-function getDefaultDates() {
-  const drop = new Date();
-  drop.setDate(drop.getDate() + 3);
-  const pick = new Date();
-  pick.setDate(pick.getDate() + 6);
-  const evt = new Date();
-  evt.setDate(evt.getDate() + 4);
-  return {
-    dropOff: drop.toISOString().split("T")[0],
-    pickUp: pick.toISOString().split("T")[0],
-    event: evt.toISOString().split("T")[0],
-  };
-}
-
 export default function BookingPage() {
   const router = useRouter();
   const {
@@ -83,8 +69,6 @@ export default function BookingPage() {
     saveUserProfile,
     switchPreviewUser,
   } = useFrostByte();
-
-  const defaults = useMemo(() => getDefaultDates(), []);
 
   // 1. Customer Contact (CoolHire fields 1-3)
   const [customerFirstName, setCustomerFirstName] = useState("");
@@ -117,13 +101,20 @@ export default function BookingPage() {
 
   // 4. Event & Hire Dates (CoolHire fields 12-15)
   const [eventName, setEventName] = useState("");
-  const [eventDate, setEventDate] = useState(defaults.event);
-  const [dropOffDate, setDropOffDate] = useState(defaults.dropOff);
-  const [pickUpDate, setPickUpDate] = useState(defaults.pickUp);
+  const [eventDate, setEventDate] = useState("2025-12-02");
+  const [dropOffDate, setDropOffDate] = useState("2025-12-01");
+  const [pickUpDate, setPickUpDate] = useState("2025-12-04");
   const [preferredDropOffWindow, setPreferredDropOffWindow] =
     useState("08:00 - 12:00");
   const [preferredPickUpWindow, setPreferredPickUpWindow] =
     useState("09:00 - 13:00");
+
+  useEffect(() => {
+    const now = Date.now();
+    setDropOffDate(new Date(now + 3 * 86400000).toISOString().split("T")[0]);
+    setEventDate(new Date(now + 4 * 86400000).toISOString().split("T")[0]);
+    setPickUpDate(new Date(now + 6 * 86400000).toISOString().split("T")[0]);
+  }, []);
 
   // 5. Trailer Selection & Product Storage Temperature (CoolHire fields 17-18)
   const [requestedTrailers, setRequestedTrailers] = useState<

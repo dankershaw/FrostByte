@@ -455,14 +455,14 @@ export const DEFAULT_DRIVERS_AND_USERS: UserProfile[] = [
   },
 ];
 
-// Helper to get relative YYYY-MM-DD dates around today so demo bookings always appear in Past, Current, and Future tabs & Calendar
-function relDate(offsetDays: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
+const BASE_REF_MS = 1764316800000; // 2025-11-28T08:00:00.000Z deterministic baseline for SSR prerender
+
+function relDate(offsetDays: number, nowMs = BASE_REF_MS): string {
+  const d = new Date(nowMs + offsetDays * 86400000);
   return d.toISOString().split("T")[0];
 }
 
-export function getInitialDemoBookings(): Booking[] {
+export function getInitialDemoBookings(nowMs = BASE_REF_MS): Booking[] {
   return [
     {
       id: "booking-demo-current-1",
@@ -494,9 +494,9 @@ export function getInitialDemoBookings(): Booking[] {
       deliveryContactPhone: "07812 445901",
       deliveryContactEmail: "bookings@cotswoldfeast.co.uk",
       eventName: "Winter Gala Marquee Banquet",
-      eventDate: relDate(1),
-      dropOffDate: relDate(-1),
-      pickUpDate: relDate(3),
+      eventDate: relDate(1, nowMs),
+      dropOffDate: relDate(-1, nowMs),
+      pickUpDate: relDate(3, nowMs),
       preferredDropOffWindow: "08:00 - 11:00",
       preferredPickUpWindow: "10:00 - 14:00",
       hireDays: 4,
@@ -542,8 +542,8 @@ export function getInitialDemoBookings(): Booking[] {
       deliveryDriverName: "Marcus Vance",
       collectionDriverId: "driver-marcus-vance",
       collectionDriverName: "Marcus Vance",
-      createdAt: new Date(Date.now() - 86400000 * 4).toISOString(),
-      updatedAt: new Date(Date.now() - 86400000 * 1).toISOString(),
+      createdAt: new Date(nowMs - 86400000 * 4).toISOString(),
+      updatedAt: new Date(nowMs - 86400000 * 1).toISOString(),
     },
     {
       id: "booking-demo-future-2",
@@ -574,9 +574,9 @@ export function getInitialDemoBookings(): Booking[] {
       deliveryContactPhone: "07944 312800",
       deliveryContactEmail: "ops@severnvalleybrew.co.uk",
       eventName: "Severn Winter Ale & Cider Festival",
-      eventDate: relDate(5),
-      dropOffDate: relDate(4),
-      pickUpDate: relDate(8),
+      eventDate: relDate(5, nowMs),
+      dropOffDate: relDate(4, nowMs),
+      pickUpDate: relDate(8, nowMs),
       preferredDropOffWindow: "09:00 - 12:00",
       preferredPickUpWindow: "09:00 - 12:00",
       hireDays: 4,
@@ -624,8 +624,8 @@ export function getInitialDemoBookings(): Booking[] {
       vatAmount: 211.84,
       totalPrice: 1271.04,
       status: "Pending Approval",
-      createdAt: new Date(Date.now() - 86400000 * 1).toISOString(),
-      updatedAt: new Date(Date.now() - 86400000 * 1).toISOString(),
+      createdAt: new Date(nowMs - 86400000 * 1).toISOString(),
+      updatedAt: new Date(nowMs - 86400000 * 1).toISOString(),
     },
     {
       id: "booking-demo-past-3",
@@ -656,9 +656,9 @@ export function getInitialDemoBookings(): Booking[] {
       deliveryContactPhone: "07812 445901",
       deliveryContactEmail: "bookings@cotswoldfeast.co.uk",
       eventName: "Autumn Harvest Charity Ball",
-      eventDate: relDate(-9),
-      dropOffDate: relDate(-10),
-      pickUpDate: relDate(-7),
+      eventDate: relDate(-9, nowMs),
+      dropOffDate: relDate(-10, nowMs),
+      pickUpDate: relDate(-7, nowMs),
       preferredDropOffWindow: "08:00 - 11:00",
       preferredPickUpWindow: "10:00 - 13:00",
       hireDays: 3,
@@ -695,24 +695,24 @@ export function getInitialDemoBookings(): Booking[] {
       deliveryDriverName: "Callum Reid",
       collectionDriverId: "driver-callum-reid",
       collectionDriverName: "Callum Reid",
-      createdAt: new Date(Date.now() - 86400000 * 14).toISOString(),
-      updatedAt: new Date(Date.now() - 86400000 * 7).toISOString(),
+      createdAt: new Date(nowMs - 86400000 * 14).toISOString(),
+      updatedAt: new Date(nowMs - 86400000 * 7).toISOString(),
     },
   ];
 }
 
-export function getInitialDemoBlockouts(): TrailerBlockout[] {
+export function getInitialDemoBlockouts(nowMs = BASE_REF_MS): TrailerBlockout[] {
   return [
     {
       id: "blockout-demo-1",
       unitId: "unit-fb-401",
       unitCode: "FB-401",
       categoryId: "cat-large-unshelved",
-      startDate: relDate(2),
-      endDate: relDate(4),
+      startDate: relDate(2, nowMs),
+      endDate: relDate(4, nowMs),
       reason: "Scheduled Annual Compressor & Seal Calibration",
       createdBy: "dankershaw4@gmail.com",
-      createdAt: new Date().toISOString(),
+      createdAt: new Date(nowMs).toISOString(),
     },
   ];
 }
