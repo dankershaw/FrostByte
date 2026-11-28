@@ -31,6 +31,10 @@ export function Navbar() {
     (b) => b.status === "Pending Approval" || b.status === "Change Requested"
   ).length;
 
+  if (pathname.startsWith("/admin")) {
+    return null;
+  }
+
   const handleQuickPersona = (uid: string, targetPath: string) => {
     const found = users.find((u) => u.uid === uid);
     if (found) {

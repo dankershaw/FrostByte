@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useFrostByte } from "@/context/FrostByteContext";
 import {
   Booking,
@@ -32,9 +33,16 @@ import {
   Search,
   Lock,
   ThermometerSnowflake,
+  Snowflake,
+  ExternalLink,
+  Database,
+  LogOut,
+  FileSignature,
+  AlertCircle,
+  Filter,
 } from "lucide-react";
 
-type AdminTab = "bookings" | "calendar" | "fleet" | "users";
+type AdminTab = "bookings" | "calendar" | "fleet" | "users" | "categories";
 
 const ALL_STATUSES: BookingStatus[] = [
   "Pending Approval",
@@ -60,8 +68,10 @@ function getDaysArray(startDateStr: string, count: number): string[] {
 }
 
 export default function AdminDashboardPage() {
+  const router = useRouter();
   const {
     currentUser,
+    firestoreConnected,
     categories,
     units,
     bookings,
@@ -69,6 +79,7 @@ export default function AdminDashboardPage() {
     users,
     saveBooking,
     deleteBooking,
+    saveCategory,
     saveUnit,
     deleteUnit,
     saveBlockout,
@@ -76,6 +87,8 @@ export default function AdminDashboardPage() {
     saveUserProfile,
     deleteUserProfile,
     reseedDefaultData,
+    switchPreviewUser,
+    logout,
   } = useFrostByte();
 
   const [activeTab, setActiveTab] = useState<AdminTab>("bookings");
@@ -118,9 +131,9 @@ export default function AdminDashboardPage() {
 
   // New Customer / Driver Modal State
   const [showAddUserModal, setShowAddUserModal] = useState(false);
-  const [newUserRole, setNewUserRole] = useState<"customer" | "driver" | "admin">(
-    "customer"
-  );
+  const [newUserRole, setNewUserRole] = useState<
+    "customer" | "driver" | "admin"
+  >("customer");
   const [newUserFirst, setNewUserFirst] = useState("");
   const [newUserLast, setNewUserLast] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
@@ -190,10 +203,7 @@ export default function AdminDashboardPage() {
   };
 
   // Update Driver Assignment (Delivery Driver defaults Collection Driver as well if Collection Driver wasn't set)
-  const handleAssignDeliveryDriver = async (
-    bk: Booking,
-    driverId: string
-  ) => {
+  const handleAssignDeliveryDriver = async (bk: Booking, driverId: string) => {
     const drv = drivers.find((d) => d.uid === driverId);
     const driverName = drv ? `${drv.firstName} ${drv.lastName}` : null;
     const alsoCollectionId = bk.collectionDriverId || driverId || null;
@@ -352,860 +362,1233 @@ export default function AdminDashboardPage() {
     setTimelineStart(d.toISOString().split("T")[0]);
   };
 
+  const handleSwitchPortal = (uid: string, path: string) => {
+    const found = users.find((u) => u.uid === uid);
+    if (found) switchPreviewUser(found);
+    router.push(path);
+  };
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-      {/* Top Admin Header */}
-      <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-md flex flex-wrap items-center justify-between gap-4">
+    <div className="min-h-screen flex bg-slate-100 text-slate-900">
+      {/* LEFT ENTERPRISE SIDEBAR */}
+      <aside className="w-64 bg-slate-950 text-slate-300 flex flex-col justify-between shrink-0 border-r border-slate-800">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-400 text-slate-950">
-              <LayoutDashboard className="w-3.5 h-3.5" />
-              Administrator Operations Console
+          {/* Brand Header */}
+          <div className="h-14 px-4 border-b border-slate-800 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded bg-sky-500 text-slate-950 flex items-center justify-center font-bold">
+                <Snowflake className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-sm font-bold text-white tracking-tight">
+                  FROSTBYTE
+                </span>
+                <span className="ml-1.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 border border-slate-700">
+                  ADMIN
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* System Status Strip */}
+          <div className="px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 text-[11px] flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-slate-400">
+              <Database className="w-3.5 h-3.5 text-sky-400" />
+              frostbyte-prod
             </span>
-            <span className="text-xs text-slate-300">
-              Signed in as{" "}
-              <strong className="text-white">
+            <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              {firestoreConnected ? "Live" : "Sync"}
+            </span>
+          </div>
+
+          {/* Primary Navigation */}
+          <div className="p-3 space-y-1">
+            <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Operations & Dispatch
+            </p>
+            <button
+              id="admin-tab-bookings"
+              type="button"
+              onClick={() => setActiveTab("bookings")}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                activeTab === "bookings"
+                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
+                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <LayoutDashboard className="w-4 h-4" />
+                Bookings & Dispatch
+              </span>
+              {kpis.pending > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-extrabold text-[10px]">
+                  {kpis.pending}
+                </span>
+              )}
+            </button>
+
+            <button
+              id="admin-tab-calendar"
+              type="button"
+              onClick={() => setActiveTab("calendar")}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                activeTab === "calendar"
+                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
+                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Calendar className="w-4 h-4" />
+                Gantt & Schedule
+              </span>
+            </button>
+
+            <p className="px-2.5 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Inventory & Directory
+            </p>
+            <button
+              id="admin-tab-fleet"
+              type="button"
+              onClick={() => setActiveTab("fleet")}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                activeTab === "fleet"
+                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
+                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Boxes className="w-4 h-4" />
+                Fleet Stock & Units
+              </span>
+              <span className="text-[11px] text-slate-500 font-mono">
+                {units.length}
+              </span>
+            </button>
+
+            <button
+              id="admin-tab-categories"
+              type="button"
+              onClick={() => setActiveTab("categories")}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                activeTab === "categories"
+                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
+                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <ThermometerSnowflake className="w-4 h-4" />
+                Pricing & Categories
+              </span>
+              <span className="text-[11px] text-slate-500 font-mono">
+                {categories.length}
+              </span>
+            </button>
+
+            <button
+              id="admin-tab-users"
+              type="button"
+              onClick={() => setActiveTab("users")}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                activeTab === "users"
+                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
+                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Users className="w-4 h-4" />
+                Customers & Drivers
+              </span>
+              <span className="text-[11px] text-slate-500 font-mono">
+                {users.length}
+              </span>
+            </button>
+
+            <p className="px-2.5 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Quick Actions
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowBlockoutModal(true)}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-amber-300 hover:bg-slate-900 transition"
+            >
+              <Lock className="w-4 h-4" />
+              Block-Book Trailer Dates
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAddUnitModal(true)}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-900 transition"
+            >
+              <Plus className="w-4 h-4" />
+              Add Physical Trailer Unit
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAddUserModal(true)}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-900 transition"
+            >
+              <Plus className="w-4 h-4" />
+              Add Customer / Driver
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom Portal Jump & Admin Profile */}
+        <div className="p-3 border-t border-slate-800 space-y-2 bg-slate-900/50">
+          <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            External Portals
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                handleSwitchPortal("customer-cotswold-events", "/portal")
+              }
+              className="flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition"
+            >
+              Customer UI
+              <ExternalLink className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleSwitchPortal("driver-marcus-vance", "/driver")
+              }
+              className="flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition"
+            >
+              Driver App
+              <ExternalLink className="w-3 h-3" />
+            </button>
+          </div>
+
+          <div className="pt-2 border-t border-slate-800 flex items-center justify-between px-1">
+            <div className="truncate">
+              <p className="text-xs font-bold text-white truncate">
+                {currentUser?.firstName || "Dan"}{" "}
+                {currentUser?.lastName || "Kershaw"}
+              </p>
+              <p className="text-[10px] text-slate-400 truncate">
                 {currentUser?.email || "dankershaw4@gmail.com"}
-              </strong>
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold mt-1.5">
-            FrostByte Fleet, Booking & Driver Allocation Suite
-          </h1>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setShowBlockoutModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition"
-          >
-            <Lock className="w-3.5 h-3.5" />
-            Block-Out Trailer Dates
-          </button>
-          <Link
-            href="/book"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold transition"
-          >
-            <CalendarPlus className="w-3.5 h-3.5" />
-            Create Customer Booking
-          </Link>
-          <button
-            type="button"
-            onClick={() => reseedDefaultData()}
-            title="Reset / Re-sync Demo Fleet & Bookings in Firestore"
-            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium transition"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Sync Seed Data
-          </button>
-        </div>
-      </div>
-
-      {/* KPI Metrics Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-          <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
-            Awaiting Admin Action
-          </span>
-          <p className="text-3xl font-extrabold text-slate-900 mt-1">
-            {kpis.pending}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Pending approvals & change requests
-          </p>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-          <span className="text-xs font-bold uppercase tracking-wider text-[#12458D]">
-            Active & Confirmed Hires
-          </span>
-          <p className="text-3xl font-extrabold text-slate-900 mt-1">
-            {kpis.activeHires}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Allocated or currently on customer site
-          </p>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-          <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-            Operational Trailer Fleet
-          </span>
-          <p className="text-3xl font-extrabold text-slate-900 mt-1">
-            {kpis.availableFleet} / {units.length}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Physical units across {categories.length} CoolHire categories
-          </p>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Booked Hire Value (inc. VAT)
-          </span>
-          <p className="text-3xl font-extrabold text-[#12458D] mt-1">
-            £{kpis.totalRevenue.toFixed(2)}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Total active & completed bookings
-          </p>
-        </div>
-      </div>
-
-      {/* Admin Sub-Navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-        <button
-          id="admin-tab-bookings"
-          type="button"
-          onClick={() => setActiveTab("bookings")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === "bookings"
-              ? "bg-[#12458D] text-white shadow-xs"
-              : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
-          }`}
-        >
-          <LayoutDashboard className="w-4 h-4" />
-          Bookings & Driver Allocation ({bookings.length})
-        </button>
-
-        <button
-          id="admin-tab-calendar"
-          type="button"
-          onClick={() => setActiveTab("calendar")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === "calendar"
-              ? "bg-[#12458D] text-white shadow-xs"
-              : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
-          }`}
-        >
-          <Calendar className="w-4 h-4" />
-          Fleet Calendar & Gantt Timeline
-        </button>
-
-        <button
-          id="admin-tab-fleet"
-          type="button"
-          onClick={() => setActiveTab("fleet")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === "fleet"
-              ? "bg-[#12458D] text-white shadow-xs"
-              : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
-          }`}
-        >
-          <Boxes className="w-4 h-4" />
-          Trailer Stock, Inventory & Block-Outs ({units.length})
-        </button>
-
-        <button
-          id="admin-tab-users"
-          type="button"
-          onClick={() => setActiveTab("users")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === "users"
-              ? "bg-[#12458D] text-white shadow-xs"
-              : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          Customers & Drivers ({users.length})
-        </button>
-      </div>
-
-      {/* TAB 1: BOOKINGS & DRIVER ALLOCATION */}
-      {activeTab === "bookings" && (
-        <div className="space-y-4">
-          {/* Filters & Search */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="relative flex-1 min-w-[240px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by booking ref, customer name, company, event, or postcode..."
-                className="w-full rounded-xl border border-slate-300 pl-9 pr-4 py-2 text-xs text-slate-900"
-              />
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                router.push("/login");
+              }}
+              title="Sign Out"
+              className="p-1.5 rounded hover:bg-slate-800 text-slate-400 hover:text-red-400 transition"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setStatusFilter("ALL")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                  statusFilter === "ALL"
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                All ({bookings.length})
-              </button>
-              {ALL_STATUSES.map((st) => {
-                const count = bookings.filter((b) => b.status === st).length;
-                if (count === 0 && st !== "Pending Approval") return null;
-                return (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setStatusFilter(st)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                      statusFilter === st
-                        ? "bg-[#12458D] text-white"
-                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                    }`}
-                  >
-                    {st} ({count})
-                  </button>
-                );
-              })}
+      {/* MAIN ADMIN WORKSPACE */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Command Header */}
+        <header className="h-14 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-4">
+            <h1 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+              {activeTab === "bookings" && "Bookings Control & Driver Dispatch"}
+              {activeTab === "calendar" &&
+                "Fleet Resource Gantt & Schedule Calendar"}
+              {activeTab === "fleet" &&
+                "Physical Trailer Stock & Maintenance Block-Outs"}
+              {activeTab === "categories" &&
+                "CoolHire Trailer Categories & Tiered Pricing"}
+              {activeTab === "users" &&
+                "Customer Directory & Fleet Driver Accounts"}
+            </h1>
+
+            {/* Compact Inline KPI Pills */}
+            <div className="hidden xl:flex items-center gap-2 text-xs">
+              <span className="px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
+                Pending Action: <strong>{kpis.pending}</strong>
+              </span>
+              <span className="px-2.5 py-1 rounded bg-sky-50 border border-sky-200 text-[#12458D] font-semibold">
+                Active Hires: <strong>{kpis.activeHires}</strong>
+              </span>
+              <span className="px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-900 font-semibold">
+                Units Available:{" "}
+                <strong>
+                  {kpis.availableFleet}/{units.length}
+                </strong>
+              </span>
+              <span className="px-2.5 py-1 rounded bg-slate-100 border border-slate-200 text-slate-800 font-semibold">
+                Ledger: <strong>£{kpis.totalRevenue.toFixed(2)}</strong>
+              </span>
             </div>
           </div>
 
-          {/* Bookings List */}
-          <div className="space-y-4">
-            {filteredBookings.map((bk) => (
-              <div
-                key={bk.id}
-                className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4"
-              >
-                {/* Top Row: Reference, Status Controls & Price */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="text-xs font-extrabold px-2.5 py-1 rounded bg-slate-900 text-white">
-                      {bk.bookingReference}
-                    </span>
-                    <select
-                      aria-label="Booking Status"
-                      value={bk.status}
-                      onChange={(e) =>
-                        saveBooking({
-                          ...bk,
-                          status: e.target.value as BookingStatus,
-                        })
-                      }
-                      className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-bold text-slate-900 bg-slate-50"
-                    >
-                      {ALL_STATUSES.map((st) => (
-                        <option key={st} value={st}>
-                          Status: {st}
-                        </option>
-                      ))}
-                    </select>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/book"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#12458D] hover:bg-[#0e3670] text-white text-xs font-bold transition"
+            >
+              <CalendarPlus className="w-3.5 h-3.5" />
+              New Booking
+            </Link>
+            <button
+              type="button"
+              onClick={() => setShowBlockoutModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold transition"
+            >
+              <Lock className="w-3.5 h-3.5 text-amber-600" />
+              Block Dates
+            </button>
+            <button
+              type="button"
+              onClick={() => reseedDefaultData()}
+              title="Reset / Re-sync Default Seed Data to Firestore"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs font-medium transition"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Sync DB
+            </button>
+          </div>
+        </header>
 
-                    {bk.status === "Pending Approval" && (
-                      <button
-                        type="button"
-                        onClick={() => handleApproveBooking(bk)}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Approve & Confirm Booking
-                      </button>
-                    )}
-
-                    {bk.deliveryProof && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
-                        ✓ Delivery POD Signed ({bk.deliveryProof.signeeName})
-                      </span>
-                    )}
-                    {bk.collectionProof && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold">
-                        ✓ Collection POD Signed ({bk.collectionProof.signeeName})
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <div className="text-right">
-                      <span className="text-[11px] text-slate-500 block">
-                        {bk.hireDays} Days (inc. VAT)
-                      </span>
-                      <span className="text-lg font-extrabold text-[#12458D]">
-                        £{bk.totalPrice.toFixed(2)}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedBookingForModal(bk)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      All 24 Fields & POD
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => deleteBooking(bk.id)}
-                      title="Delete booking"
-                      className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-red-600 hover:border-red-200 transition"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+        {/* Workspace Body */}
+        <div className="p-6 flex-1 overflow-y-auto space-y-4">
+          {/* VIEW 1: HIGH-DENSITY BOOKINGS & DISPATCH DATA GRID */}
+          {activeTab === "bookings" && (
+            <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+              {/* Table Filter Toolbar */}
+              <div className="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="relative w-80">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Filter ref, customer, postcode, event..."
+                    className="w-full rounded border border-slate-300 bg-white pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:border-[#12458D] focus:outline-none"
+                  />
                 </div>
 
-                {/* Middle Grid: Customer, Dates/Site, Unit Allocation, Driver Dispatch */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
-                  {/* Col 1: Customer & Event */}
-                  <div className="lg:col-span-3 space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Customer & Event
-                    </span>
-                    <p className="font-bold text-slate-900 text-sm">
-                      {bk.customerFirstName} {bk.customerLastName}
-                    </p>
-                    {bk.companyName && (
-                      <p className="font-semibold text-[#12458D]">
-                        {bk.companyName}
-                      </p>
-                    )}
-                    <p className="text-slate-600">
-                      {bk.customerPhone} • {bk.customerEmail}
-                    </p>
-                    {bk.eventName && (
-                      <p className="text-slate-800 font-medium pt-1">
-                        Event: {bk.eventName}
-                      </p>
-                    )}
-                  </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  <Filter className="w-3.5 h-3.5 text-slate-400 mr-1" />
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter("ALL")}
+                    className={`px-2.5 py-1 rounded text-[11px] font-bold transition ${
+                      statusFilter === "ALL"
+                        ? "bg-slate-900 text-white"
+                        : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    All ({bookings.length})
+                  </button>
+                  {ALL_STATUSES.map((st) => {
+                    const count = bookings.filter(
+                      (b) => b.status === st
+                    ).length;
+                    if (count === 0 && st !== "Pending Approval") return null;
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setStatusFilter(st)}
+                        className={`px-2.5 py-1 rounded text-[11px] font-bold transition ${
+                          statusFilter === st
+                            ? "bg-[#12458D] text-white"
+                            : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        {st} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-                  {/* Col 2: Dates & Site Conditions */}
-                  <div className="lg:col-span-3 space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Schedule & Delivery Location
-                    </span>
-                    <p className="font-bold text-slate-900">
-                      Drop-Off: {bk.dropOffDate} → Pick-Up: {bk.pickUpDate}
-                    </p>
-                    <p className="text-slate-700 font-medium">
-                      {bk.deliveryAddress.street1}, {bk.deliveryAddress.city},{" "}
-                      <strong>{bk.deliveryAddress.postCode}</strong>
-                    </p>
-                    <p className="text-slate-500">
-                      Access: <strong>{bk.locationAccess}</strong> • Surface:{" "}
-                      <strong>{bk.surfaceType}</strong> ({bk.surfaceLevel})
-                    </p>
-                  </div>
-
-                  {/* Col 3: Physical Trailer Unit Allocation Control */}
-                  <div className="lg:col-span-3 space-y-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Allocated Physical Trailer Unit(s)
-                    </span>
-                    {bk.trailers.map((tr) => {
-                      const categoryUnits = units.filter(
-                        (u) => u.categoryId === tr.categoryId
-                      );
-                      return (
-                        <div
-                          key={tr.itemId}
-                          className="p-2 rounded-xl bg-slate-50 border border-slate-200 space-y-1"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-slate-800 truncate">
-                              {tr.categoryName}
+              {/* Tabular Bookings Control Grid */}
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-100/90 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                      <th className="py-2.5 px-3 font-bold">Ref & Status</th>
+                      <th className="py-2.5 px-3 font-bold">
+                        Customer & Event
+                      </th>
+                      <th className="py-2.5 px-3 font-bold">
+                        Drop-Off / Pick-Up
+                      </th>
+                      <th className="py-2.5 px-3 font-bold">
+                        Site & Conditions
+                      </th>
+                      <th className="py-2.5 px-3 font-bold">
+                        Allocated Physical Unit(s)
+                      </th>
+                      <th className="py-2.5 px-3 font-bold">
+                        Driver Dispatch (Del / Col)
+                      </th>
+                      <th className="py-2.5 px-3 font-bold text-right">
+                        Total & POD
+                      </th>
+                      <th className="py-2.5 px-3 font-bold text-right">
+                        Controls
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {filteredBookings.map((bk) => (
+                      <tr
+                        key={bk.id}
+                        className={`hover:bg-slate-50/90 align-top ${
+                          bk.status === "Pending Approval" ||
+                          bk.status === "Change Requested"
+                            ? "bg-amber-50/30"
+                            : ""
+                        }`}
+                      >
+                        {/* Col 1: Ref & Status Dropdown */}
+                        <td className="py-3 px-3 whitespace-nowrap space-y-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-slate-900 bg-slate-100 border border-slate-300 px-1.5 py-0.5 rounded">
+                              {bk.bookingReference}
                             </span>
-                            <span className="text-[10px] text-[#12458D] font-semibold flex items-center gap-0.5">
-                              <ThermometerSnowflake className="w-3 h-3" />
-                              {tr.storageTemperature}
-                            </span>
+                            {bk.status === "Pending Approval" && (
+                              <button
+                                type="button"
+                                onClick={() => handleApproveBooking(bk)}
+                                title="One-Click Approve Booking"
+                                className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] flex items-center gap-1"
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                Approve
+                              </button>
+                            )}
                           </div>
                           <select
-                            aria-label="Allocated Physical Unit"
-                            value={tr.allocatedUnitId || ""}
+                            aria-label="Status"
+                            value={bk.status}
                             onChange={(e) =>
-                              handleSwapAllocatedUnit(
-                                bk,
-                                tr.itemId,
-                                e.target.value
-                              )
+                              saveBooking({
+                                ...bk,
+                                status: e.target.value as BookingStatus,
+                              })
                             }
-                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-900"
+                            className={`w-full rounded border px-2 py-1 text-[11px] font-bold ${
+                              bk.status === "Pending Approval"
+                                ? "bg-amber-100 text-amber-950 border-amber-300"
+                                : bk.status === "Completed"
+                                ? "bg-slate-100 text-slate-700 border-slate-300"
+                                : bk.status === "Cancelled"
+                                ? "bg-red-50 text-red-800 border-red-200"
+                                : "bg-sky-50 text-[#12458D] border-sky-200"
+                            }`}
                           >
-                            <option value="">-- Unassigned --</option>
-                            {categoryUnits.map((u) => (
-                              <option key={u.id} value={u.id}>
-                                Unit #{u.unitCode} — {u.name} ({u.status})
+                            {ALL_STATUSES.map((st) => (
+                              <option key={st} value={st}>
+                                {st}
                               </option>
                             ))}
                           </select>
-                        </div>
-                      );
-                    })}
+                        </td>
+
+                        {/* Col 2: Customer & Event */}
+                        <td className="py-3 px-3">
+                          <div className="font-bold text-slate-900">
+                            {bk.customerFirstName} {bk.customerLastName}
+                          </div>
+                          {bk.companyName && (
+                            <div className="text-[11px] font-semibold text-[#12458D]">
+                              {bk.companyName}
+                            </div>
+                          )}
+                          <div className="text-[11px] text-slate-500">
+                            {bk.customerPhone}
+                          </div>
+                          {bk.eventName && (
+                            <div className="mt-1 inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
+                              {bk.eventName}
+                            </div>
+                          )}
+                          {bk.customerChangeRequestNote && (
+                            <div className="mt-1 p-1.5 rounded bg-purple-100 text-purple-900 text-[10px] font-semibold flex items-center gap-1">
+                              <AlertCircle className="w-3 h-3 shrink-0" />
+                              {bk.customerChangeRequestNote}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Col 3: Dates */}
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <div className="font-semibold text-slate-900">
+                            <span className="text-emerald-700 font-bold">
+                              IN:
+                            </span>{" "}
+                            {bk.dropOffDate}
+                          </div>
+                          <div className="font-semibold text-slate-900">
+                            <span className="text-indigo-700 font-bold">
+                              OUT:
+                            </span>{" "}
+                            {bk.pickUpDate}
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {bk.hireDays} hire days
+                          </div>
+                        </td>
+
+                        {/* Col 4: Delivery Postcode & Site Assessment */}
+                        <td className="py-3 px-3">
+                          <div className="font-bold text-slate-900">
+                            {bk.deliveryAddress.city},{" "}
+                            <span className="font-mono bg-slate-100 px-1 rounded">
+                              {bk.deliveryAddress.postCode}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate max-w-[170px]">
+                            {bk.deliveryAddress.street1}
+                          </div>
+                          <div className="text-[10px] text-slate-500 mt-1">
+                            {bk.locationAccess} • {bk.surfaceType} (
+                            {bk.surfaceLevel})
+                          </div>
+                        </td>
+
+                        {/* Col 5: Physical Trailer Unit Allocation */}
+                        <td className="py-3 px-3 space-y-1.5 min-w-[210px]">
+                          {bk.trailers.map((tr) => {
+                            const categoryUnits = units.filter(
+                              (u) => u.categoryId === tr.categoryId
+                            );
+                            return (
+                              <div
+                                key={tr.itemId}
+                                className="p-1.5 rounded bg-slate-50 border border-slate-200 space-y-1"
+                              >
+                                <div className="flex items-center justify-between gap-1 text-[10px]">
+                                  <span className="font-bold text-slate-800 truncate">
+                                    {tr.categoryName}
+                                  </span>
+                                  <span className="text-[#12458D] font-semibold shrink-0">
+                                    {tr.storageTemperature.split(" ")[0]}
+                                  </span>
+                                </div>
+                                <select
+                                  aria-label="Allocated Unit"
+                                  value={tr.allocatedUnitId || ""}
+                                  onChange={(e) =>
+                                    handleSwapAllocatedUnit(
+                                      bk,
+                                      tr.itemId,
+                                      e.target.value
+                                    )
+                                  }
+                                  className="w-full rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-mono font-bold text-slate-900"
+                                >
+                                  <option value="">-- Unassigned --</option>
+                                  {categoryUnits.map((u) => (
+                                    <option key={u.id} value={u.id}>
+                                      #{u.unitCode} ({u.registrationPlate})
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            );
+                          })}
+                        </td>
+
+                        {/* Col 6: Driver Allocation */}
+                        <td className="py-3 px-3 space-y-1.5 min-w-[185px]">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[10px] font-bold text-slate-400 w-7">
+                              DEL:
+                            </span>
+                            <select
+                              aria-label="Delivery Driver"
+                              value={bk.deliveryDriverId || ""}
+                              onChange={(e) =>
+                                handleAssignDeliveryDriver(bk, e.target.value)
+                              }
+                              className="flex-1 rounded border border-slate-300 bg-white px-1.5 py-1 text-[11px] font-semibold text-slate-900"
+                            >
+                              <option value="">Unassigned</option>
+                              {drivers.map((drv) => (
+                                <option key={drv.uid} value={drv.uid}>
+                                  {drv.firstName} {drv.lastName}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <span className="text-[10px] font-bold text-slate-400 w-7">
+                              COL:
+                            </span>
+                            <select
+                              aria-label="Collection Driver"
+                              value={
+                                bk.collectionDriverId ||
+                                bk.deliveryDriverId ||
+                                ""
+                              }
+                              onChange={(e) =>
+                                handleAssignCollectionDriver(bk, e.target.value)
+                              }
+                              className="flex-1 rounded border border-slate-300 bg-white px-1.5 py-1 text-[11px] font-semibold text-slate-900"
+                            >
+                              <option value="">Unassigned</option>
+                              {drivers.map((drv) => (
+                                <option key={drv.uid} value={drv.uid}>
+                                  {drv.firstName} {drv.lastName}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </td>
+
+                        {/* Col 7: Financials & POD Status */}
+                        <td className="py-3 px-3 text-right whitespace-nowrap space-y-1">
+                          <div className="font-mono font-extrabold text-slate-900 text-sm">
+                            £{bk.totalPrice.toFixed(2)}
+                          </div>
+                          <div className="flex flex-col items-end gap-0.5">
+                            {bk.deliveryProof ? (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">
+                                <FileSignature className="w-2.5 h-2.5" />
+                                Del POD
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-slate-400">
+                                No Del POD
+                              </span>
+                            )}
+                            {bk.collectionProof && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[10px] font-bold">
+                                <FileSignature className="w-2.5 h-2.5" />
+                                Col POD
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Col 8: Actions */}
+                        <td className="py-3 px-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedBookingForModal(bk)}
+                              title="Inspect all 24 booking fields & POD signatures"
+                              className="px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1 transition"
+                            >
+                              <Eye className="w-3 h-3" />
+                              Inspect
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteBooking(bk.id)}
+                              title="Delete Booking"
+                              className="p-1.5 rounded border border-slate-200 text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* VIEW 2: GANTT RESOURCE TIMELINE & CALENDAR */}
+          {activeTab === "calendar" && (
+            <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-2xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                <div className="flex items-center gap-4">
+                  <div className="inline-flex rounded border border-slate-300 bg-slate-100 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setCalendarMode("gantt")}
+                      className={`px-3 py-1 rounded text-xs font-bold transition ${
+                        calendarMode === "gantt"
+                          ? "bg-slate-900 text-white"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      Unit Resource Timeline (Gantt)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCalendarMode("month")}
+                      className={`px-3 py-1 rounded text-xs font-bold transition ${
+                        calendarMode === "month"
+                          ? "bg-slate-900 text-white"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      Daily Dispatch Grid
+                    </button>
                   </div>
 
-                  {/* Col 4: Delivery & Collection Driver Allocation */}
-                  <div className="lg:col-span-3 space-y-2 bg-sky-50/60 p-3 rounded-xl border border-sky-200/80">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#12458D] flex items-center gap-1">
-                      <Truck className="w-3.5 h-3.5" />
-                      Driver Dispatch Allocation
+                  <div className="hidden md:flex items-center gap-3 text-[11px] text-slate-600">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600" />
+                      Confirmed / Allocated
                     </span>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-0.5">
-                        Delivery Driver
-                      </label>
-                      <select
-                        aria-label="Delivery Driver"
-                        value={bk.deliveryDriverId || ""}
-                        onChange={(e) =>
-                          handleAssignDeliveryDriver(bk, e.target.value)
-                        }
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900"
-                      >
-                        <option value="">-- Assign Delivery Driver --</option>
-                        {drivers.map((drv) => (
-                          <option key={drv.uid} value={drv.uid}>
-                            {drv.firstName} {drv.lastName} (
-                            {drv.vehicleReg?.split(" ")[0] || "Driver"})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-0.5">
-                        Collection Driver
-                      </label>
-                      <select
-                        aria-label="Collection Driver"
-                        value={
-                          bk.collectionDriverId || bk.deliveryDriverId || ""
-                        }
-                        onChange={(e) =>
-                          handleAssignCollectionDriver(bk, e.target.value)
-                        }
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900"
-                      >
-                        <option value="">-- Assign Collection Driver --</option>
-                        {drivers.map((drv) => (
-                          <option key={drv.uid} value={drv.uid}>
-                            {drv.firstName} {drv.lastName}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-xs bg-amber-400" />
+                      Pending Hold
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-xs bg-red-600" />
+                      Maintenance Block-Out
+                    </span>
                   </div>
                 </div>
 
-                {bk.customerChangeRequestNote && (
-                  <div className="p-3 rounded-xl bg-purple-50 border border-purple-200 text-xs text-purple-950 flex items-center justify-between">
-                    <span>
-                      <strong>Customer Change Request:</strong>{" "}
-                      {bk.customerChangeRequestNote}
-                    </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => shiftTimeline(-7)}
+                    className="p-1.5 rounded border border-slate-300 hover:bg-slate-100"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const d = new Date();
+                      d.setDate(d.getDate() - 1);
+                      setTimelineStart(d.toISOString().split("T")[0]);
+                    }}
+                    className="px-3 py-1 rounded border border-slate-300 text-xs font-bold hover:bg-slate-100"
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => shiftTimeline(7)}
+                    className="p-1.5 rounded border border-slate-300 hover:bg-slate-100"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {calendarMode === "gantt" ? (
+                <div className="overflow-x-auto border border-slate-200 rounded">
+                  <table className="w-full border-collapse text-xs min-w-[960px]">
+                    <thead>
+                      <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
+                        <th className="py-2 px-3 text-left font-bold w-56 sticky left-0 bg-slate-100 z-10 border-r border-slate-200">
+                          Physical Trailer Unit
+                        </th>
+                        {timelineDays.map((day) => {
+                          const dObj = new Date(day + "T00:00:00");
+                          const isToday = day === todayIso;
+                          return (
+                            <th
+                              key={day}
+                              className={`py-1.5 px-1 text-center font-semibold border-r border-slate-200 ${
+                                isToday ? "bg-sky-100 text-[#12458D]" : ""
+                              }`}
+                            >
+                              <div className="text-[10px] uppercase text-slate-500">
+                                {dObj.toLocaleDateString("en-GB", {
+                                  weekday: "short",
+                                })}
+                              </div>
+                              <div className="font-mono font-bold text-[11px]">
+                                {dObj.toLocaleDateString("en-GB", {
+                                  day: "2-digit",
+                                  month: "short",
+                                })}
+                              </div>
+                            </th>
+                          );
+                        })}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {units.map((unit) => (
+                        <tr key={unit.id} className="hover:bg-slate-50">
+                          <td className="py-2 px-3 sticky left-0 bg-white z-10 border-r border-slate-200">
+                            <div className="flex items-center justify-between">
+                              <span className="font-mono font-extrabold text-slate-900">
+                                #{unit.unitCode}
+                              </span>
+                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
+                                {unit.registrationPlate}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-slate-500 truncate">
+                              {unit.categoryName}
+                            </p>
+                          </td>
+
+                          {timelineDays.map((day) => {
+                            const matchedBooking = bookings.find(
+                              (b) =>
+                                b.status !== "Cancelled" &&
+                                datesOverlap(
+                                  day,
+                                  day,
+                                  b.dropOffDate,
+                                  b.pickUpDate
+                                ) &&
+                                b.trailers.some(
+                                  (t) => t.allocatedUnitId === unit.id
+                                )
+                            );
+
+                            const matchedBlockout = blockouts.find(
+                              (bl) =>
+                                bl.unitId === unit.id &&
+                                datesOverlap(
+                                  day,
+                                  day,
+                                  bl.startDate,
+                                  bl.endDate
+                                )
+                            );
+
+                            return (
+                              <td
+                                key={day}
+                                className="p-0.5 border-r border-slate-100 text-center align-middle h-11"
+                              >
+                                {matchedBlockout ? (
+                                  <div
+                                    title={`BLOCKED: ${matchedBlockout.reason}`}
+                                    className="w-full h-full rounded-xs bg-red-600 text-white px-1 flex items-center justify-center text-[10px] font-bold truncate"
+                                  >
+                                    BLOCK
+                                  </div>
+                                ) : matchedBooking ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setSelectedBookingForModal(matchedBooking)
+                                    }
+                                    className={`w-full h-full rounded-xs px-1 flex flex-col justify-center text-[10px] font-bold leading-tight truncate ${
+                                      matchedBooking.status ===
+                                      "Pending Approval"
+                                        ? "bg-amber-400 text-slate-950"
+                                        : matchedBooking.status === "Completed"
+                                        ? "bg-slate-400 text-white"
+                                        : "bg-emerald-600 text-white"
+                                    }`}
+                                  >
+                                    <span className="truncate">
+                                      {matchedBooking.customerLastName}
+                                    </span>
+                                  </button>
+                                ) : null}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5">
+                  {timelineDays.map((day) => {
+                    const dayDeliveries = bookings.filter(
+                      (b) => b.status !== "Cancelled" && b.dropOffDate === day
+                    );
+                    const dayCollections = bookings.filter(
+                      (b) => b.status !== "Cancelled" && b.pickUpDate === day
+                    );
+                    const dayActive = bookings.filter(
+                      (b) =>
+                        b.status !== "Cancelled" &&
+                        b.dropOffDate < day &&
+                        b.pickUpDate > day
+                    );
+                    const dObj = new Date(day + "T00:00:00");
+
+                    return (
+                      <div
+                        key={day}
+                        className="rounded border border-slate-200 p-2.5 bg-slate-50/60 space-y-1.5 min-h-[150px]"
+                      >
+                        <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+                          <span className="text-xs font-bold text-slate-900">
+                            {dObj.toLocaleDateString("en-GB", {
+                              weekday: "short",
+                              day: "numeric",
+                              month: "short",
+                            })}
+                          </span>
+                          <span className="text-[10px] font-mono text-slate-400">
+                            {day.slice(5)}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1 text-[11px]">
+                          {dayDeliveries.map((b) => (
+                            <button
+                              key={`del-${b.id}`}
+                              type="button"
+                              onClick={() => setSelectedBookingForModal(b)}
+                              className="w-full text-left p-1 rounded bg-emerald-100 text-emerald-950 border border-emerald-300 font-semibold block truncate"
+                            >
+                              ↓ IN: {b.customerLastName} (
+                              {b.trailers
+                                .map((t) => t.allocatedUnitCode)
+                                .join(",")}
+                              )
+                            </button>
+                          ))}
+
+                          {dayCollections.map((b) => (
+                            <button
+                              key={`col-${b.id}`}
+                              type="button"
+                              onClick={() => setSelectedBookingForModal(b)}
+                              className="w-full text-left p-1 rounded bg-indigo-100 text-indigo-950 border border-indigo-300 font-semibold block truncate"
+                            >
+                              ↑ OUT: {b.customerLastName} (
+                              {b.trailers
+                                .map((t) => t.allocatedUnitCode)
+                                .join(",")}
+                              )
+                            </button>
+                          ))}
+
+                          {dayActive.map((b) => (
+                            <button
+                              key={`act-${b.id}`}
+                              type="button"
+                              onClick={() => setSelectedBookingForModal(b)}
+                              className="w-full text-left px-1 py-0.5 rounded bg-slate-200/80 text-slate-800 text-[10px] font-medium block truncate"
+                            >
+                              • Hire: {b.customerLastName}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* VIEW 3: PHYSICAL FLEET UNITS & BLOCK-OUTS */}
+          {activeTab === "fleet" && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+                <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    Physical Trailer Units ({units.length})
+                  </span>
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        saveBooking({
-                          ...bk,
-                          status: "Confirmed",
-                          customerChangeRequestNote: undefined,
-                        })
-                      }
-                      className="px-2.5 py-1 rounded bg-purple-700 text-white font-bold text-[11px]"
+                      onClick={() => setShowBlockoutModal(true)}
+                      className="px-3 py-1 rounded border border-amber-300 bg-amber-50 text-amber-900 text-xs font-bold"
                     >
-                      Mark Resolved
+                      + Manual Date Block-Out
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddUnitModal(true)}
+                      className="px-3 py-1 rounded bg-slate-900 text-white text-xs font-bold"
+                    >
+                      + Add Physical Unit
+                    </button>
+                  </div>
+                </div>
+
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                      <th className="py-2.5 px-4 font-bold">Unit ID</th>
+                      <th className="py-2.5 px-4 font-bold">Category</th>
+                      <th className="py-2.5 px-4 font-bold">Fleet Name</th>
+                      <th className="py-2.5 px-4 font-bold">Serial Number</th>
+                      <th className="py-2.5 px-4 font-bold">Reg Plate</th>
+                      <th className="py-2.5 px-4 font-bold">Last Service</th>
+                      <th className="py-2.5 px-4 font-bold">Status</th>
+                      <th className="py-2.5 px-4 font-bold text-right">
+                        Remove
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {units.map((u) => (
+                      <tr key={u.id} className="hover:bg-slate-50">
+                        <td className="py-2.5 px-4 font-mono font-extrabold text-slate-900">
+                          #{u.unitCode}
+                        </td>
+                        <td className="py-2.5 px-4 font-semibold text-[#12458D]">
+                          {u.categoryName}
+                        </td>
+                        <td className="py-2.5 px-4 font-medium text-slate-900">
+                          {u.name}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-slate-500">
+                          {u.serialNumber}
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 font-mono font-bold text-slate-900">
+                            {u.registrationPlate}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4 text-slate-500">
+                          {u.lastServicedDate}
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <select
+                            aria-label="Unit Status"
+                            value={u.status}
+                            onChange={(e) =>
+                              saveUnit({
+                                ...u,
+                                status: e.target.value as TrailerUnitStatus,
+                              })
+                            }
+                            className="rounded border border-slate-300 px-2 py-1 text-xs font-bold bg-white"
+                          >
+                            <option value="Available">Available</option>
+                            <option value="On Hire">On Hire</option>
+                            <option value="Maintenance">Maintenance</option>
+                            <option value="Retired">Retired</option>
+                          </select>
+                        </td>
+                        <td className="py-2.5 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => deleteUnit(u.id)}
+                            className="text-slate-400 hover:text-red-600 p-1"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Manual Block-outs Table */}
+              <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-2xs space-y-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                  <Wrench className="w-3.5 h-3.5 text-amber-600" />
+                  Active Maintenance & Manual Date Block-Outs ({blockouts.length})
+                </h3>
+                {blockouts.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    No active manual date block-outs.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {blockouts.map((bl) => (
+                      <div
+                        key={bl.id}
+                        className="p-3 rounded border border-red-200 bg-red-50/40 flex items-center justify-between text-xs"
+                      >
+                        <div>
+                          <span className="font-mono font-bold px-1.5 py-0.5 rounded bg-red-600 text-white">
+                            #{bl.unitCode}
+                          </span>
+                          <span className="ml-2 font-bold text-slate-900">
+                            {bl.startDate} → {bl.endDate}
+                          </span>
+                          <p className="text-slate-600 mt-0.5">{bl.reason}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => deleteBlockout(bl.id)}
+                          className="p-1.5 rounded bg-white border border-red-200 text-red-600 hover:bg-red-100"
+                        >
+                          <XCircle className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: DUAL CALENDAR & RESOURCE TIMELINE */}
-      {activeTab === "calendar" && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Fleet Availability Calendar & Resource Gantt Timeline
-              </h2>
-              <p className="text-xs text-slate-500">
-                Inspect all physical units across dates, view active customer
-                hires, pending holds, and manual maintenance block-outs
-              </p>
             </div>
+          )}
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-xl border border-slate-200 p-1 bg-slate-50">
-                <button
-                  type="button"
-                  onClick={() => setCalendarMode("gantt")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                    calendarMode === "gantt"
-                      ? "bg-[#12458D] text-white"
-                      : "text-slate-600"
-                  }`}
-                >
-                  Unit Resource Timeline (Gantt)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCalendarMode("month")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                    calendarMode === "month"
-                      ? "bg-[#12458D] text-white"
-                      : "text-slate-600"
-                  }`}
-                >
-                  Daily Schedule Grid
-                </button>
+          {/* VIEW 4: COOLHIRE CATEGORIES & PRICING TABLE */}
+          {activeTab === "categories" && (
+            <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+              <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  CoolHire Trailer Categories & Live Rate Card (
+                  {categories.length})
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Edit daily rates or delivery fees below — changes sync live to
+                  Firestore & the customer booking wizard
+                </span>
               </div>
-
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => shiftTimeline(-7)}
-                  className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50"
-                  title="Previous 7 days"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const d = new Date();
-                    d.setDate(d.getDate() - 1);
-                    setTimelineStart(d.toISOString().split("T")[0]);
-                  }}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold hover:bg-slate-50"
-                >
-                  Today
-                </button>
-                <button
-                  type="button"
-                  onClick={() => shiftTimeline(7)}
-                  className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50"
-                  title="Next 7 days"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Legend */}
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded bg-emerald-500" />
-              Confirmed / Allocated / On Hire
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded bg-amber-400" />
-              Pending Approval (Auto-Allocated Hold)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded bg-red-500" />
-              Manual Admin Maintenance / Block-Out
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded bg-slate-400" />
-              Completed Past Hire
-            </span>
-          </div>
-
-          {calendarMode === "gantt" ? (
-            <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full border-collapse text-xs min-w-[900px]">
+              <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                    <th className="py-3 px-3 text-left font-bold w-56 sticky left-0 bg-slate-100 z-10 border-r border-slate-200">
-                      Physical Trailer Unit
-                    </th>
-                    {timelineDays.map((day) => {
-                      const dObj = new Date(day + "T00:00:00");
-                      const isToday = day === todayIso;
-                      return (
-                        <th
-                          key={day}
-                          className={`py-2 px-1.5 text-center font-semibold border-r border-slate-200 ${
-                            isToday ? "bg-sky-100 text-[#12458D]" : ""
-                          }`}
-                        >
-                          <div className="text-[10px] uppercase text-slate-500">
-                            {dObj.toLocaleDateString("en-GB", {
-                              weekday: "short",
-                            })}
-                          </div>
-                          <div className="font-bold">
-                            {dObj.toLocaleDateString("en-GB", {
-                              day: "2-digit",
-                              month: "short",
-                            })}
-                          </div>
-                        </th>
-                      );
-                    })}
+                  <tr className="bg-slate-100 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                    <th className="py-2.5 px-4 font-bold">Code</th>
+                    <th className="py-2.5 px-4 font-bold">Category Name</th>
+                    <th className="py-2.5 px-4 font-bold">Dimensions</th>
+                    <th className="py-2.5 px-4 font-bold">Daily Rate (£)</th>
+                    <th className="py-2.5 px-4 font-bold">3+ Day Disc (%)</th>
+                    <th className="py-2.5 px-4 font-bold">7+ Day Disc (%)</th>
+                    <th className="py-2.5 px-4 font-bold">Delivery Fee (£)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {units.map((unit) => (
-                    <tr key={unit.id} className="hover:bg-slate-50/80">
-                      <td className="py-2.5 px-3 sticky left-0 bg-white z-10 border-r border-slate-200">
-                        <div className="flex items-center justify-between">
-                          <span className="font-extrabold text-slate-900">
-                            #{unit.unitCode}
-                          </span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
-                            {unit.registrationPlate}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 truncate">
-                          {unit.categoryName}
-                        </p>
+                  {categories.map((cat) => (
+                    <tr key={cat.id} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-4 font-mono font-bold text-slate-900">
+                        {cat.shortCode}
                       </td>
-
-                      {timelineDays.map((day) => {
-                        // Find booking on this day for this unit
-                        const matchedBooking = bookings.find(
-                          (b) =>
-                            b.status !== "Cancelled" &&
-                            datesOverlap(
-                              day,
-                              day,
-                              b.dropOffDate,
-                              b.pickUpDate
-                            ) &&
-                            b.trailers.some(
-                              (t) => t.allocatedUnitId === unit.id
-                            )
-                        );
-
-                        const matchedBlockout = blockouts.find(
-                          (bl) =>
-                            bl.unitId === unit.id &&
-                            datesOverlap(day, day, bl.startDate, bl.endDate)
-                        );
-
-                        return (
-                          <td
-                            key={day}
-                            className="p-1 border-r border-slate-100 text-center align-middle h-14"
-                          >
-                            {matchedBlockout ? (
-                              <div
-                                title={`BLOCKED: ${matchedBlockout.reason} (${matchedBlockout.startDate} to ${matchedBlockout.endDate})`}
-                                className="w-full h-full rounded-md bg-red-500 text-white p-1 flex flex-col justify-center text-[10px] font-bold leading-tight overflow-hidden"
-                              >
-                                <span className="truncate">BLOCKED</span>
-                              </div>
-                            ) : matchedBooking ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setSelectedBookingForModal(matchedBooking)
-                                }
-                                title={`${matchedBooking.bookingReference} - ${matchedBooking.customerFirstName} ${matchedBooking.customerLastName} (${matchedBooking.status})`}
-                                className={`w-full h-full rounded-md p-1 flex flex-col justify-center text-[10px] font-bold leading-tight overflow-hidden transition ${
-                                  matchedBooking.status === "Pending Approval"
-                                    ? "bg-amber-400 text-slate-950 hover:bg-amber-500"
-                                    : matchedBooking.status === "Completed"
-                                    ? "bg-slate-400 text-white"
-                                    : "bg-emerald-600 text-white hover:bg-emerald-700"
-                                }`}
-                              >
-                                <span className="truncate">
-                                  {matchedBooking.customerLastName}
-                                </span>
-                                <span className="text-[9px] opacity-90 truncate">
-                                  {matchedBooking.bookingReference.slice(-4)}
-                                </span>
-                              </button>
-                            ) : null}
-                          </td>
-                        );
-                      })}
+                      <td className="py-2.5 px-4 font-bold text-[#12458D]">
+                        {cat.name}
+                      </td>
+                      <td className="py-2.5 px-4 text-slate-600">
+                        {cat.internalDimensions}
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <input
+                          type="number"
+                          value={cat.dailyRate}
+                          onChange={(e) =>
+                            saveCategory({
+                              ...cat,
+                              dailyRate: Number(e.target.value) || 0,
+                            })
+                          }
+                          className="w-20 rounded border border-slate-300 px-2 py-1 font-mono font-bold text-slate-900"
+                        />
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <input
+                          type="number"
+                          value={cat.threeDayDiscountPercent}
+                          onChange={(e) =>
+                            saveCategory({
+                              ...cat,
+                              threeDayDiscountPercent:
+                                Number(e.target.value) || 0,
+                            })
+                          }
+                          className="w-16 rounded border border-slate-300 px-2 py-1 font-mono text-slate-900"
+                        />
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <input
+                          type="number"
+                          value={cat.weeklyRateDiscountPercent}
+                          onChange={(e) =>
+                            saveCategory({
+                              ...cat,
+                              weeklyRateDiscountPercent:
+                                Number(e.target.value) || 0,
+                            })
+                          }
+                          className="w-16 rounded border border-slate-300 px-2 py-1 font-mono text-slate-900"
+                        />
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <input
+                          type="number"
+                          value={cat.deliveryFee}
+                          onChange={(e) =>
+                            saveCategory({
+                              ...cat,
+                              deliveryFee: Number(e.target.value) || 0,
+                            })
+                          }
+                          className="w-20 rounded border border-slate-300 px-2 py-1 font-mono font-bold text-slate-900"
+                        />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
-              {timelineDays.map((day) => {
-                const dayDeliveries = bookings.filter(
-                  (b) => b.status !== "Cancelled" && b.dropOffDate === day
-                );
-                const dayCollections = bookings.filter(
-                  (b) => b.status !== "Cancelled" && b.pickUpDate === day
-                );
-                const dayActive = bookings.filter(
-                  (b) =>
-                    b.status !== "Cancelled" &&
-                    b.dropOffDate < day &&
-                    b.pickUpDate > day
-                );
-                const dObj = new Date(day + "T00:00:00");
-
-                return (
-                  <div
-                    key={day}
-                    className="rounded-xl border border-slate-200 p-3 bg-slate-50/50 space-y-2 min-h-[160px]"
-                  >
-                    <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
-                      <span className="text-xs font-bold text-slate-900">
-                        {dObj.toLocaleDateString("en-GB", {
-                          weekday: "short",
-                          day: "numeric",
-                          month: "short",
-                        })}
-                      </span>
-                      <span className="text-[10px] text-slate-400">{day}</span>
-                    </div>
-
-                    <div className="space-y-1.5 text-[11px]">
-                      {dayDeliveries.map((b) => (
-                        <button
-                          key={`del-${b.id}`}
-                          type="button"
-                          onClick={() => setSelectedBookingForModal(b)}
-                          className="w-full text-left p-1.5 rounded bg-emerald-100 text-emerald-950 border border-emerald-300 font-semibold block truncate"
-                        >
-                          ↓ Drop: {b.customerLastName} (
-                          {b.trailers
-                            .map((t) => t.allocatedUnitCode)
-                            .join(", ")}
-                          )
-                        </button>
-                      ))}
-
-                      {dayCollections.map((b) => (
-                        <button
-                          key={`col-${b.id}`}
-                          type="button"
-                          onClick={() => setSelectedBookingForModal(b)}
-                          className="w-full text-left p-1.5 rounded bg-indigo-100 text-indigo-950 border border-indigo-300 font-semibold block truncate"
-                        >
-                          ↑ Pick: {b.customerLastName} (
-                          {b.trailers
-                            .map((t) => t.allocatedUnitCode)
-                            .join(", ")}
-                          )
-                        </button>
-                      ))}
-
-                      {dayActive.map((b) => (
-                        <button
-                          key={`act-${b.id}`}
-                          type="button"
-                          onClick={() => setSelectedBookingForModal(b)}
-                          className="w-full text-left p-1 rounded bg-sky-100/80 text-[#12458D] text-[10px] font-medium block truncate"
-                        >
-                          • On Hire: {b.customerLastName}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
           )}
-        </div>
-      )}
 
-      {/* TAB 3: FLEET STOCK, PHYSICAL UNITS & MANUAL BLOCK-OUTS */}
-      {activeTab === "fleet" && (
-        <div className="space-y-6">
-          {/* Physical Trailer Units Section */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Physical Trailer Fleet Stock ({units.length} Units)
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Add or remove physical units, update registration plates, or
-                  place units into Maintenance
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
+          {/* VIEW 5: CUSTOMERS & DRIVERS DIRECTORY */}
+          {activeTab === "users" && (
+            <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+              <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Registered Customers, Drivers & Administrators ({users.length}
+                  )
+                </span>
                 <button
                   type="button"
-                  onClick={() => setShowBlockoutModal(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-bold"
+                  onClick={() => setShowAddUserModal(true)}
+                  className="px-3 py-1 rounded bg-slate-900 text-white text-xs font-bold"
                 >
-                  <Lock className="w-3.5 h-3.5" />
-                  Manual Date Block-Out
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAddUnitModal(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#12458D] text-white text-xs font-bold"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add Physical Trailer Unit
+                  + Add Customer or Driver
                 </button>
               </div>
-            </div>
 
-            <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                    <th className="py-3 px-4 font-bold">Unit ID</th>
-                    <th className="py-3 px-4 font-bold">CoolHire Category</th>
-                    <th className="py-3 px-4 font-bold">Fleet Name & Serial</th>
-                    <th className="py-3 px-4 font-bold">Reg Plate</th>
-                    <th className="py-3 px-4 font-bold">Operational Status</th>
-                    <th className="py-3 px-4 font-bold text-right">Actions</th>
+                  <tr className="bg-slate-100 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                    <th className="py-2.5 px-4 font-bold">Name</th>
+                    <th className="py-2.5 px-4 font-bold">Company</th>
+                    <th className="py-2.5 px-4 font-bold">Email & Phone</th>
+                    <th className="py-2.5 px-4 font-bold">Role</th>
+                    <th className="py-2.5 px-4 font-bold">
+                      Billing Address / Towing Vehicle
+                    </th>
+                    <th className="py-2.5 px-4 font-bold text-right">Remove</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {units.map((u) => (
-                    <tr key={u.id} className="hover:bg-slate-50">
-                      <td className="py-3 px-4 font-extrabold text-slate-900">
-                        #{u.unitCode}
+                  {users.map((usr) => (
+                    <tr key={usr.uid} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-4 font-bold text-slate-900">
+                        {usr.firstName} {usr.lastName}
                       </td>
-                      <td className="py-3 px-4 font-semibold text-[#12458D]">
-                        {u.categoryName}
+                      <td className="py-2.5 px-4 text-slate-600">
+                        {usr.companyName || "—"}
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-900">
-                          {u.name}
+                      <td className="py-2.5 px-4">
+                        <div className="font-medium text-slate-900">
+                          {usr.email}
                         </div>
-                        <div className="text-[11px] text-slate-500">
-                          S/N: {u.serialNumber} • Last Service:{" "}
-                          {u.lastServicedDate}
-                        </div>
+                        <div className="text-slate-500">{usr.phone}</div>
                       </td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 text-slate-900 font-bold">
-                          {u.registrationPlate}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
+                      <td className="py-2.5 px-4">
                         <select
-                          aria-label="Unit Status"
-                          value={u.status}
+                          aria-label="User Role"
+                          value={usr.role}
                           onChange={(e) =>
-                            saveUnit({
-                              ...u,
-                              status: e.target.value as TrailerUnitStatus,
+                            saveUserProfile({
+                              ...usr,
+                              role: e.target.value as
+                                | "customer"
+                                | "driver"
+                                | "admin",
                             })
                           }
-                          className={`rounded-lg border px-2.5 py-1 text-xs font-bold ${
-                            u.status === "Available"
-                              ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                              : u.status === "Maintenance"
-                              ? "bg-red-50 text-red-800 border-red-300"
-                              : "bg-sky-50 text-[#12458D] border-sky-300"
-                          }`}
+                          className="rounded border border-slate-300 px-2 py-1 text-xs font-bold bg-white"
                         >
-                          <option value="Available">Available</option>
-                          <option value="On Hire">On Hire</option>
-                          <option value="Maintenance">Maintenance</option>
-                          <option value="Retired">Retired</option>
+                          <option value="customer">Customer</option>
+                          <option value="driver">Driver</option>
+                          <option value="admin">Admin</option>
                         </select>
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-2.5 px-4 text-slate-600">
+                        {usr.role === "driver"
+                          ? usr.vehicleReg || "Fleet Towing Vehicle"
+                          : usr.invoiceAddress
+                          ? `${usr.invoiceAddress.street1}, ${usr.invoiceAddress.city} (${usr.invoiceAddress.postCode})`
+                          : "—"}
+                      </td>
+                      <td className="py-2.5 px-4 text-right">
                         <button
                           type="button"
-                          onClick={() => deleteUnit(u.id)}
+                          onClick={() => deleteUserProfile(usr.uid)}
                           className="text-slate-400 hover:text-red-600 p-1"
-                          title="Remove trailer unit"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1215,148 +1598,9 @@ export default function AdminDashboardPage() {
                 </tbody>
               </table>
             </div>
-          </div>
-
-          {/* Active Manual Block-Outs List */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <Wrench className="w-4 h-4 text-amber-600" />
-              Active Manual Maintenance & Date Block-Outs ({blockouts.length})
-            </h3>
-            {blockouts.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                No manual date block-outs currently active.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {blockouts.map((bl) => (
-                  <div
-                    key={bl.id}
-                    className="p-4 rounded-xl border border-red-200 bg-red-50/50 flex items-center justify-between gap-3 text-xs"
-                  >
-                    <div>
-                      <span className="px-2 py-0.5 rounded bg-red-600 text-white font-bold">
-                        Unit #{bl.unitCode}
-                      </span>
-                      <span className="ml-2 font-bold text-slate-900">
-                        {bl.startDate} → {bl.endDate}
-                      </span>
-                      <p className="text-slate-700 mt-1">{bl.reason}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteBlockout(bl.id)}
-                      className="p-2 rounded-lg bg-white border border-red-200 text-red-600 hover:bg-red-100"
-                      title="Remove block-out"
-                    >
-                      <XCircle className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          )}
         </div>
-      )}
-
-      {/* TAB 4: CUSTOMERS & DRIVERS */}
-      {activeTab === "users" && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Customer Accounts & Fleet Drivers
-              </h2>
-              <p className="text-xs text-slate-500">
-                Register new customers on their behalf, onboard new towing
-                drivers, or update account roles
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowAddUserModal(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#12458D] text-white text-xs font-bold"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add Customer or Driver
-            </button>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                  <th className="py-3 px-4 font-bold">Name & Company</th>
-                  <th className="py-3 px-4 font-bold">Email & Phone</th>
-                  <th className="py-3 px-4 font-bold">Role</th>
-                  <th className="py-3 px-4 font-bold">
-                    Address / Towing Vehicle
-                  </th>
-                  <th className="py-3 px-4 font-bold text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {users.map((usr) => (
-                  <tr key={usr.uid} className="hover:bg-slate-50">
-                    <td className="py-3 px-4">
-                      <div className="font-bold text-slate-900">
-                        {usr.firstName} {usr.lastName}
-                      </div>
-                      {usr.companyName && (
-                        <div className="text-slate-500">{usr.companyName}</div>
-                      )}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-slate-800">
-                        {usr.email}
-                      </div>
-                      <div className="text-slate-500">{usr.phone}</div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <select
-                        aria-label="User Role"
-                        value={usr.role}
-                        onChange={(e) =>
-                          saveUserProfile({
-                            ...usr,
-                            role: e.target.value as
-                              | "customer"
-                              | "driver"
-                              | "admin",
-                          })
-                        }
-                        className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-bold bg-white text-slate-900"
-                      >
-                        <option value="customer">Customer</option>
-                        <option value="driver">Driver</option>
-                        <option value="admin">Admin</option>
-                      </select>
-                    </td>
-                    <td className="py-3 px-4 text-slate-600">
-                      {usr.role === "driver"
-                        ? usr.vehicleReg || "Fleet Towing Vehicle"
-                        : usr.invoiceAddress
-                        ? `${usr.invoiceAddress.street1}, ${usr.invoiceAddress.city} (${usr.invoiceAddress.postCode})`
-                        : "—"}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => deleteUserProfile(usr.uid)}
-                        className="text-slate-400 hover:text-red-600 p-1"
-                        title="Delete user"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      </div>
 
       {/* Full Booking Detail & POD Modal */}
       <BookingDetailModal
@@ -1369,23 +1613,19 @@ export default function AdminDashboardPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
           <form
             onSubmit={handleCreateBlockout}
-            className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl border border-slate-200"
+            className="bg-white rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl border border-slate-200"
           >
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
               Manually Block-Book Trailer Unit
             </h3>
-            <p className="text-xs text-slate-500">
-              Blocked units cannot be auto-allocated to online customer bookings
-              during the selected dates.
-            </p>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Select Physical Trailer Unit
+                Physical Trailer Unit
               </label>
               <select
                 value={blockUnitId}
                 onChange={(e) => setBlockUnitId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                className="w-full rounded border border-slate-300 px-3 py-2 text-xs text-slate-900"
               >
                 {units.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -1404,7 +1644,7 @@ export default function AdminDashboardPage() {
                   required
                   value={blockStart}
                   onChange={(e) => setBlockStart(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
                 />
               </div>
               <div>
@@ -1417,7 +1657,7 @@ export default function AdminDashboardPage() {
                   min={blockStart}
                   value={blockEnd}
                   onChange={(e) => setBlockEnd(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
                 />
               </div>
             </div>
@@ -1430,20 +1670,20 @@ export default function AdminDashboardPage() {
                 required
                 value={blockReason}
                 onChange={(e) => setBlockReason(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setShowBlockoutModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
+                className="px-3 py-1.5 rounded border border-slate-300 text-xs font-semibold text-slate-700"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold"
+                className="px-3 py-1.5 rounded bg-amber-500 text-slate-950 text-xs font-bold"
               >
                 Save Block-Out
               </button>
@@ -1457,10 +1697,10 @@ export default function AdminDashboardPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
           <form
             onSubmit={handleCreateUnit}
-            className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl border border-slate-200"
+            className="bg-white rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl border border-slate-200"
           >
-            <h3 className="text-base font-bold text-slate-900">
-              Add Physical Trailer Unit to Fleet Stock
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+              Add Physical Trailer Unit
             </h3>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -1472,8 +1712,7 @@ export default function AdminDashboardPage() {
                   required
                   value={newUnitCode}
                   onChange={(e) => setNewUnitCode(e.target.value)}
-                  placeholder="FB-501"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
                 />
               </div>
               <div>
@@ -1485,8 +1724,7 @@ export default function AdminDashboardPage() {
                   required
                   value={newUnitReg}
                   onChange={(e) => setNewUnitReg(e.target.value)}
-                  placeholder="FB26 CHL"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
                 />
               </div>
             </div>
@@ -1497,7 +1735,7 @@ export default function AdminDashboardPage() {
               <select
                 value={newUnitCategoryId}
                 onChange={(e) => setNewUnitCategoryId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
               >
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -1508,40 +1746,40 @@ export default function AdminDashboardPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Unit Description / Fleet Nickname *
+                Fleet Name *
               </label>
               <input
                 type="text"
                 required
                 value={newUnitName}
                 onChange={(e) => setNewUnitName(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
               />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Chassis Serial Number
+                Serial Number
               </label>
               <input
                 type="text"
                 value={newUnitSerial}
                 onChange={(e) => setNewUnitSerial(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setShowAddUnitModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
+                className="px-3 py-1.5 rounded border border-slate-300 text-xs font-semibold text-slate-700"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-[#12458D] text-white text-xs font-bold"
+                className="px-3 py-1.5 rounded bg-slate-900 text-white text-xs font-bold"
               >
-                Add Trailer to Stock
+                Add Trailer Unit
               </button>
             </div>
           </form>
@@ -1553,10 +1791,10 @@ export default function AdminDashboardPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
           <form
             onSubmit={handleCreateUser}
-            className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl border border-slate-200"
+            className="bg-white rounded-xl max-w-lg w-full p-5 space-y-4 shadow-xl border border-slate-200"
           >
-            <h3 className="text-base font-bold text-slate-900">
-              Register New Customer or Fleet Driver
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+              Add Customer or Fleet Driver
             </h3>
 
             <div>
@@ -1570,7 +1808,7 @@ export default function AdminDashboardPage() {
                     e.target.value as "customer" | "driver" | "admin"
                   )
                 }
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
               >
                 <option value="customer">Customer Account</option>
                 <option value="driver">Fleet Towing Driver</option>
@@ -1588,7 +1826,7 @@ export default function AdminDashboardPage() {
                   required
                   value={newUserFirst}
                   onChange={(e) => setNewUserFirst(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
                 />
               </div>
               <div>
@@ -1600,7 +1838,7 @@ export default function AdminDashboardPage() {
                   required
                   value={newUserLast}
                   onChange={(e) => setNewUserLast(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
                 />
               </div>
               <div>
@@ -1612,7 +1850,7 @@ export default function AdminDashboardPage() {
                   required
                   value={newUserEmail}
                   onChange={(e) => setNewUserEmail(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
                 />
               </div>
               <div>
@@ -1624,7 +1862,7 @@ export default function AdminDashboardPage() {
                   required
                   value={newUserPhone}
                   onChange={(e) => setNewUserPhone(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
                 />
               </div>
             </div>
@@ -1639,11 +1877,11 @@ export default function AdminDashboardPage() {
                   value={newUserVehicleReg}
                   onChange={(e) => setNewUserVehicleReg(e.target.value)}
                   placeholder="e.g. LR25 TOW (Land Rover Defender)"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
                 />
               </div>
             ) : (
-              <div className="space-y-3 pt-2 border-t border-slate-100">
+              <div className="space-y-2.5 pt-2 border-t border-slate-100">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Company Name
@@ -1652,7 +1890,7 @@ export default function AdminDashboardPage() {
                     type="text"
                     value={newUserCompany}
                     onChange={(e) => setNewUserCompany(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                    className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
                   />
                 </div>
                 <div>
@@ -1663,7 +1901,7 @@ export default function AdminDashboardPage() {
                     type="text"
                     value={newUserStreet}
                     onChange={(e) => setNewUserStreet(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                    className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
                   />
                 </div>
                 <div className="grid grid-cols-3 gap-2">
@@ -1672,21 +1910,21 @@ export default function AdminDashboardPage() {
                     value={newUserCity}
                     onChange={(e) => setNewUserCity(e.target.value)}
                     placeholder="City"
-                    className="rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                    className="rounded border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
                   />
                   <input
                     type="text"
                     value={newUserCounty}
                     onChange={(e) => setNewUserCounty(e.target.value)}
                     placeholder="County"
-                    className="rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                    className="rounded border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
                   />
                   <input
                     type="text"
                     value={newUserPostCode}
                     onChange={(e) => setNewUserPostCode(e.target.value)}
                     placeholder="Post Code"
-                    className="rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                    className="rounded border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
                   />
                 </div>
               </div>
@@ -1696,13 +1934,13 @@ export default function AdminDashboardPage() {
               <button
                 type="button"
                 onClick={() => setShowAddUserModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
+                className="px-3 py-1.5 rounded border border-slate-300 text-xs font-semibold text-slate-700"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-[#12458D] text-white text-xs font-bold"
+                className="px-3 py-1.5 rounded bg-slate-900 text-white text-xs font-bold"
               >
                 Save Account
               </button>

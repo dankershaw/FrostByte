@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { FrostByteProvider } from "@/context/FrostByteContext";
 import { Navbar } from "@/components/Navbar";
+import { Footer } from "@/components/Footer";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -34,23 +35,7 @@ export default function RootLayout({
         <FrostByteProvider>
           <Navbar />
           <main className="flex-1">{children}</main>
-          <footer className="border-t border-slate-200 bg-white py-6 px-4 text-xs text-slate-500">
-            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <strong className="text-slate-800">FrostByte • CoolHire</strong>{" "}
-                — Refrigerated Trailer Booking, Fleet Inventory & Driver
-                Dispatch System
-              </div>
-              <div>
-                Connected to Firebase Project:{" "}
-                <code className="text-[#12458D] font-semibold">
-                  frostbyte-prod
-                </code>{" "}
-                • Super Admin:{" "}
-                <code className="text-slate-700">dankershaw4@gmail.com</code>
-              </div>
-            </div>
-          </footer>
+          <Footer />
         </FrostByteProvider>
       </body>
     </html>
