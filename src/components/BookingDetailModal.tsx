@@ -1,0 +1,460 @@
+"use client";
+
+import React from "react";
+import { Booking, ProofOfOperation } from "@/types";
+import {
+  X,
+  Printer,
+  CheckCircle2,
+  MapPin,
+  Phone,
+  Mail,
+  ThermometerSnowflake,
+  Truck,
+  Calendar,
+  Camera,
+  FileSignature,
+  Building2,
+} from "lucide-react";
+
+interface BookingDetailModalProps {
+  booking: Booking | null;
+  onClose: () => void;
+}
+
+function ProofCard({
+  title,
+  proof,
+}: {
+  title: string;
+  proof: ProofOfOperation;
+}) {
+  return (
+    <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200/70 pb-2.5">
+        <div className="flex items-center gap-2">
+          <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+          <h4 className="font-bold text-slate-900 text-sm">{title}</h4>
+        </div>
+        <span className="text-xs text-slate-600">
+          Completed {new Date(proof.completedAt).toLocaleString()} by{" "}
+          <strong>{proof.completedByDriverName}</strong>
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+        <div className="bg-white rounded-lg p-3 border border-slate-200 space-y-1.5">
+          <p className="font-semibold text-slate-700 uppercase tracking-wider text-[10px]">
+            Operational Verification Checklist
+          </p>
+          <ul className="space-y-1 text-slate-700">
+            <li>
+              {proof.checklist.unitLevelAndChocked ? "✓" : "✗"} Unit levelled,
+              stabilised & wheel chocked
+            </li>
+            <li>
+              {proof.checklist.powerConnectedAndTested ? "✓" : "✗"} Mains/gen
+              power connected & compressor running
+            </li>
+            <li>
+              {proof.checklist.temperatureVerified ? "✓" : "✗"} Thermostat set &
+              pull-down verified ({proof.actualTemperatureReading})
+            </li>
+            <li>
+              {proof.checklist.cleanAndUndamaged ? "✓" : "✗"} Interior/exterior
+              clean & undamaged inspection
+            </li>
+            <li>
+              {proof.checklist.keysAndLocksHandedOver ? "✓" : "✗"} Hitch lock,
+              clamp & door keys verified
+            </li>
+          </ul>
+          {proof.driverNotes && (
+            <p className="pt-1 text-slate-600 italic border-t border-slate-100">
+              Driver Note: &ldquo;{proof.driverNotes}&rdquo;
+            </p>
+          )}
+        </div>
+
+        <div className="bg-white rounded-lg p-3 border border-slate-200 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-slate-700 uppercase tracking-wider text-[10px] flex items-center gap-1">
+              <FileSignature className="w-3.5 h-3.5 text-[#12458D]" />
+              Customer Sign-Off
+            </span>
+            <span className="text-xs font-semibold text-slate-900">
+              Signed by: {proof.signeeName}
+            </span>
+          </div>
+          {proof.signatureDataUrl && (
+            <div className="my-2 border border-slate-100 rounded bg-slate-50 p-1.5 flex items-center justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={proof.signatureDataUrl}
+                alt={`Signature of ${proof.signeeName}`}
+                className="max-h-20 object-contain"
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {proof.photos && proof.photos.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+            <Camera className="w-3.5 h-3.5 text-[#12458D]" />
+            Photographic Evidence ({proof.photos.length})
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {proof.photos.map((ph) => (
+              <div
+                key={ph.id}
+                className="rounded-lg overflow-hidden border border-slate-200 bg-white"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={ph.dataUrl}
+                  alt={ph.caption}
+                  className="w-full h-28 object-cover"
+                />
+                <div className="p-1.5 text-[11px] text-slate-600 truncate">
+                  {ph.caption}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function BookingDetailModal({
+  booking,
+  onClose,
+}: BookingDetailModalProps) {
+  if (!booking) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+      <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200">
+        {/* Header */}
+        <div className="sticky top-0 z-10 bg-[#12458D] text-white px-6 py-4 flex items-center justify-between">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <span className="text-xs uppercase tracking-wider font-bold bg-white/15 px-2.5 py-0.5 rounded">
+                {booking.bookingReference}
+              </span>
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-400 text-slate-950">
+                {booking.status}
+              </span>
+            </div>
+            <h3 className="text-lg font-bold mt-1">
+              {booking.eventName || "Refrigerated Trailer Hire Booking"}
+            </h3>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print / Save PDF
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="p-6 space-y-6">
+          {/* Dates & Units Summary Banner */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <div className="flex items-start gap-3">
+              <Calendar className="w-5 h-5 text-[#12458D] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs text-slate-500 font-medium">
+                  Hire Schedule ({booking.hireDays} Days)
+                </p>
+                <p className="text-sm font-bold text-slate-900">
+                  Drop-Off: {booking.dropOffDate}
+                </p>
+                <p className="text-sm font-bold text-slate-900">
+                  Pick-Up: {booking.pickUpDate}
+                </p>
+                {booking.eventDate && (
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Event Date: {booking.eventDate}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3">
+              <MapPin className="w-5 h-5 text-[#12458D] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs text-slate-500 font-medium">
+                  Delivery Location
+                </p>
+                <p className="text-sm font-semibold text-slate-900">
+                  {booking.deliveryAddress.street1}
+                  {booking.deliveryAddress.street2
+                    ? `, ${booking.deliveryAddress.street2}`
+                    : ""}
+                </p>
+                <p className="text-xs text-slate-600">
+                  {booking.deliveryAddress.city},{" "}
+                  {booking.deliveryAddress.county},{" "}
+                  <strong className="text-slate-900">
+                    {booking.deliveryAddress.postCode}
+                  </strong>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3">
+              <Truck className="w-5 h-5 text-[#12458D] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs text-slate-500 font-medium">
+                  Driver Allocation
+                </p>
+                <p className="text-xs text-slate-800">
+                  <strong>Delivery:</strong>{" "}
+                  {booking.deliveryDriverName || "Awaiting driver dispatch"}
+                </p>
+                <p className="text-xs text-slate-800 mt-0.5">
+                  <strong>Collection:</strong>{" "}
+                  {booking.collectionDriverName ||
+                    booking.deliveryDriverName ||
+                    "Awaiting driver dispatch"}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Customer, Invoice & On-Site Contact Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div className="p-4 rounded-xl border border-slate-200 space-y-1.5">
+              <p className="font-bold text-slate-900 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                <Phone className="w-3.5 h-3.5 text-[#12458D]" />
+                Primary Customer
+              </p>
+              <p className="font-semibold text-slate-800 text-sm">
+                {booking.customerFirstName} {booking.customerLastName}
+              </p>
+              <p className="text-slate-600">{booking.customerPhone}</p>
+              <p className="text-slate-600">{booking.customerEmail}</p>
+            </div>
+
+            <div className="p-4 rounded-xl border border-slate-200 space-y-1.5">
+              <p className="font-bold text-slate-900 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-[#12458D]" />
+                Invoice Details
+              </p>
+              {booking.companyName && (
+                <p className="font-semibold text-slate-800">
+                  {booking.companyName}
+                </p>
+              )}
+              <p className="text-slate-600">
+                {booking.invoiceAddress.street1}
+                {booking.invoiceAddress.street2
+                  ? `, ${booking.invoiceAddress.street2}`
+                  : ""}
+              </p>
+              <p className="text-slate-600">
+                {booking.invoiceAddress.city}, {booking.invoiceAddress.county}{" "}
+                {booking.invoiceAddress.postCode}
+              </p>
+              {(booking.invoiceEmail || booking.invoicePhone) && (
+                <p className="text-slate-500">
+                  {booking.invoicePhone} • {booking.invoiceEmail}
+                </p>
+              )}
+            </div>
+
+            <div className="p-4 rounded-xl border border-slate-200 space-y-1.5">
+              <p className="font-bold text-slate-900 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                <Mail className="w-3.5 h-3.5 text-[#12458D]" />
+                On-Site Delivery Contact
+              </p>
+              <p className="font-semibold text-slate-800 text-sm">
+                {booking.deliveryContactFirstName}{" "}
+                {booking.deliveryContactLastName}
+              </p>
+              <p className="text-slate-600">{booking.deliveryContactPhone}</p>
+              {booking.deliveryContactEmail && (
+                <p className="text-slate-600">{booking.deliveryContactEmail}</p>
+              )}
+            </div>
+          </div>
+
+          {/* Booked Trailers & Allocated Units */}
+          <div className="space-y-2.5">
+            <h4 className="text-sm font-bold text-slate-900">
+              Booked Trailers & Physical Fleet Allocation
+            </h4>
+            <div className="border border-slate-200 rounded-xl overflow-hidden">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
+                    <th className="py-2.5 px-4 font-semibold">
+                      Trailer Category
+                    </th>
+                    <th className="py-2.5 px-4 font-semibold">
+                      Product Storage Temp
+                    </th>
+                    <th className="py-2.5 px-4 font-semibold">
+                      Allocated Physical Unit
+                    </th>
+                    <th className="py-2.5 px-4 font-semibold text-right">
+                      Hire Total
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {booking.trailers.map((tr) => (
+                    <tr key={tr.itemId} className="hover:bg-slate-50">
+                      <td className="py-3 px-4 font-semibold text-slate-900">
+                        {tr.categoryName}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-[#12458D] border border-sky-200 font-medium">
+                          <ThermometerSnowflake className="w-3.5 h-3.5" />
+                          {tr.storageTemperature}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        {tr.allocatedUnitCode ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded font-bold bg-slate-900 text-white">
+                            Unit #{tr.allocatedUnitCode}
+                          </span>
+                        ) : (
+                          <span className="text-amber-700 font-medium">
+                            Unassigned
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-right font-semibold text-slate-900">
+                        £{tr.lineTotal.toFixed(2)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Site Assessment & Pricing Breakdown */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="rounded-xl border border-slate-200 p-4 space-y-2 text-xs">
+              <h4 className="font-bold text-slate-900 text-sm">
+                Site Location & Positioning Details
+              </h4>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="bg-slate-50 p-2.5 rounded-lg">
+                  <span className="text-slate-500 block">Site Access</span>
+                  <strong className="text-slate-900">
+                    {booking.locationAccess}
+                  </strong>
+                </div>
+                <div className="bg-slate-50 p-2.5 rounded-lg">
+                  <span className="text-slate-500 block">Surface Type</span>
+                  <strong className="text-slate-900">
+                    {booking.surfaceType}
+                  </strong>
+                </div>
+                <div className="bg-slate-50 p-2.5 rounded-lg">
+                  <span className="text-slate-500 block">Surface Level</span>
+                  <strong className="text-slate-900">
+                    {booking.surfaceLevel}
+                  </strong>
+                </div>
+                <div className="bg-slate-50 p-2.5 rounded-lg">
+                  <span className="text-slate-500 block">
+                    On-Site Assistance
+                  </span>
+                  <strong className="text-slate-900">
+                    {booking.assistanceAvailable}
+                  </strong>
+                </div>
+              </div>
+              {booking.additionalComments && (
+                <div className="pt-2">
+                  <span className="text-slate-500 font-medium block">
+                    Additional Comments / Special Requests:
+                  </span>
+                  <p className="text-slate-800 bg-amber-50/60 border border-amber-200/80 rounded-lg p-2.5 mt-1">
+                    {booking.additionalComments}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-xs">
+              <h4 className="font-bold text-slate-900 text-sm">
+                Financial Summary
+              </h4>
+              <div className="space-y-1.5 pt-1">
+                <div className="flex justify-between text-slate-600">
+                  <span>Base Trailer Hire ({booking.hireDays} days)</span>
+                  <span>£{booking.subtotalHire.toFixed(2)}</span>
+                </div>
+                {booking.discountAmount > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-medium">
+                    <span>Multi-Day Tiered Discount</span>
+                    <span>-£{booking.discountAmount.toFixed(2)}</span>
+                  </div>
+                )}
+                {booking.selectedAddons.map((ad) => (
+                  <div
+                    key={ad.addonId}
+                    className="flex justify-between text-slate-600"
+                  >
+                    <span>Add-on: {ad.name}</span>
+                    <span>£{ad.total.toFixed(2)}</span>
+                  </div>
+                ))}
+                <div className="flex justify-between text-slate-600">
+                  <span>Delivery & Collection Logistics</span>
+                  <span>£{booking.deliveryFeeTotal.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600 border-t border-slate-200 pt-1.5">
+                  <span>VAT (20%)</span>
+                  <span>£{booking.vatAmount.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-base font-bold text-slate-900 border-t border-slate-300 pt-2">
+                  <span>Total (inc. VAT)</span>
+                  <span className="text-[#12458D]">
+                    £{booking.totalPrice.toFixed(2)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Proof of Delivery & Proof of Collection */}
+          {booking.deliveryProof && (
+            <ProofCard
+              title="Proof of Delivery (POD) — Customer Handover"
+              proof={booking.deliveryProof}
+            />
+          )}
+
+          {booking.collectionProof && (
+            <ProofCard
+              title="Proof of Collection (POC) — Off-Hire Sign-Off"
+              proof={booking.collectionProof}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

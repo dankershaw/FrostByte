@@ -1,0 +1,215 @@
+export type UserRole = "customer" | "admin" | "driver";
+
+export interface AddressDetails {
+  street1: string;
+  street2?: string;
+  city: string;
+  county: string;
+  postCode: string;
+}
+
+export interface UserProfile {
+  uid: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  role: UserRole;
+  companyName?: string;
+  invoiceAddress?: AddressDetails;
+  invoicePhone?: string;
+  invoiceEmail?: string;
+  defaultDeliveryAddress?: AddressDetails;
+  vehicleReg?: string; // For drivers
+  driverNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type StorageTemperatureOption =
+  | "+3 / +5c – Food"
+  | "+8 / +10c Wine Beer"
+  | "-18c / -21c Frozen";
+
+export type LocationAccessOption = "Easy" | "Not so Easy" | "Secured";
+export type SurfaceTypeOption = "Field" | "Gravel" | "Hard Standing";
+export type SurfaceLevelOption = "Flat" | "Slightly Sloped" | "Hill";
+
+export interface TrailerCategory {
+  id: string;
+  name: string; // e.g., "Event / Wedding Small (Shelved)"
+  shortCode: string; // e.g., "EWS-S"
+  description: string;
+  shelved: boolean;
+  sizeClass: "Event Small" | "Small" | "Medium" | "Large";
+  internalDimensions: string; // e.g., "2.4m (L) x 1.5m (W) x 1.9m (H)"
+  externalDimensions: string;
+  capacityCubicMeters: number;
+  payloadKg: number;
+  powerRequirement: string; // e.g., "13A Standard UK Plug or 16A C-Form (230V)"
+  supportedTemperatures: StorageTemperatureOption[];
+  dailyRate: number; // Base daily rate (£)
+  threeDayDiscountPercent: number; // e.g. 10% off for 3-6 days
+  weeklyRateDiscountPercent: number; // e.g. 20% off for 7+ days
+  deliveryFee: number; // Flat delivery & collection fee (£)
+  features: string[];
+}
+
+export type TrailerUnitStatus = "Available" | "On Hire" | "Maintenance" | "Retired";
+
+export interface TrailerUnit {
+  id: string;
+  unitCode: string; // e.g., "FB-101"
+  categoryId: string;
+  categoryName: string;
+  name: string; // e.g., "Arctic 240 Event Chiller #1"
+  serialNumber: string;
+  registrationPlate: string;
+  status: TrailerUnitStatus;
+  currentTempSetting?: string;
+  notes?: string;
+  lastServicedDate: string;
+}
+
+export interface TrailerBlockout {
+  id: string;
+  unitId: string;
+  unitCode: string;
+  categoryId: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  reason: string; // e.g., "Annual Fridge Servicing", "Private Event Block"
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface BookingAddon {
+  id: string;
+  name: string;
+  price: number;
+  billingType: "flat" | "per_day";
+}
+
+export interface BookedTrailerItem {
+  itemId: string;
+  categoryId: string;
+  categoryName: string;
+  storageTemperature: StorageTemperatureOption;
+  allocatedUnitId: string | null;
+  allocatedUnitCode: string | null;
+  dailyRate: number;
+  lineTotal: number;
+  deliveryDriverId?: string | null;
+  deliveryDriverName?: string | null;
+  collectionDriverId?: string | null;
+  collectionDriverName?: string | null;
+}
+
+export interface ProofOfOperation {
+  completedAt: string;
+  completedByDriverId: string;
+  completedByDriverName: string;
+  signeeName: string;
+  signatureDataUrl: string; // Compressed PNG DataURL stored in Firestore
+  photos: {
+    id: string;
+    caption: string;
+    dataUrl: string; // Compressed JPEG DataURL stored in Firestore
+    takenAt: string;
+  }[];
+  checklist: {
+    unitLevelAndChocked: boolean;
+    powerConnectedAndTested: boolean;
+    temperatureVerified: boolean;
+    cleanAndUndamaged: boolean;
+    keysAndLocksHandedOver: boolean;
+  };
+  actualTemperatureReading: string;
+  driverNotes?: string;
+}
+
+export type BookingStatus =
+  | "Pending Approval"
+  | "Confirmed"
+  | "Allocated"
+  | "Out for Delivery"
+  | "Delivered / On Hire"
+  | "Collection Scheduled"
+  | "Completed"
+  | "Cancelled"
+  | "Change Requested";
+
+export interface Booking {
+  id: string;
+  bookingReference: string; // e.g., "FB-2026-1042"
+  customerId: string; // UID or guest email key
+  // 1. Customer Contact (JotForm fields 1-3)
+  customerFirstName: string;
+  customerLastName: string;
+  customerPhone: string;
+  customerEmail: string;
+
+  // 2. Invoice Details (JotForm fields 4-7)
+  companyName?: string;
+  invoiceAddress: AddressDetails;
+  invoicePhone?: string;
+  invoiceEmail?: string;
+
+  // 3. Delivery Address & On-Site Contact (JotForm fields 8-11)
+  deliveryAddress: AddressDetails;
+  deliveryContactFirstName: string;
+  deliveryContactLastName: string;
+  deliveryContactPhone: string;
+  deliveryContactEmail?: string;
+
+  // 4. Event & Dates (JotForm fields 12-15)
+  eventName?: string;
+  eventDate?: string; // YYYY-MM-DD
+  dropOffDate: string; // YYYY-MM-DD
+  pickUpDate: string; // YYYY-MM-DD
+  preferredDropOffWindow?: string; // e.g. "08:00 - 12:00"
+  preferredPickUpWindow?: string; // e.g. "09:00 - 13:00"
+  hireDays: number;
+
+  // 5. Trailer Selection & Temperature (JotForm fields 17-18)
+  trailers: BookedTrailerItem[];
+  selectedAddons: {
+    addonId: string;
+    name: string;
+    price: number;
+    total: number;
+  }[];
+
+  // 6. Site & Location Assessment (JotForm fields 19-24)
+  locationAccess: LocationAccessOption;
+  surfaceType: SurfaceTypeOption;
+  surfaceLevel: SurfaceLevelOption;
+  unevenSurfaceAcknowledged: boolean;
+  assistanceAvailable: "Yes" | "No";
+  additionalComments?: string;
+
+  // 7. Pricing Breakdown
+  subtotalHire: number;
+  discountAmount: number;
+  addonsTotal: number;
+  deliveryFeeTotal: number;
+  vatAmount: number; // 20% UK VAT
+  totalPrice: number;
+
+  // 8. Operations, Driver Allocation & Status
+  status: BookingStatus;
+  deliveryDriverId?: string | null;
+  deliveryDriverName?: string | null;
+  collectionDriverId?: string | null;
+  collectionDriverName?: string | null;
+
+  // 9. Delivery & Collection Proofs (Signatures & Photos in Firestore)
+  deliveryProof?: ProofOfOperation | null;
+  collectionProof?: ProofOfOperation | null;
+
+  // 10. Customer Change/Cancel Request Note & Admin Notes
+  customerChangeRequestNote?: string;
+  adminInternalNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
