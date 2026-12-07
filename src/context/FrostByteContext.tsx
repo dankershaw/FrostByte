@@ -21,6 +21,9 @@ import {
 import { auth, db, googleProvider, isSuperAdminEmail } from "@/lib/firebase";
 import {
   Booking,
+  BookingAuditEntry,
+  CountyRule,
+  PremiumDate,
   TrailerBlockout,
   TrailerCategory,
   TrailerUnit,
@@ -31,9 +34,25 @@ import {
   DEFAULT_TRAILER_CATEGORIES,
   DEFAULT_TRAILER_UNITS,
   DEFAULT_DRIVERS_AND_USERS,
+  DEFAULT_PREMIUM_DATES,
+  DEFAULT_COUNTIES,
   getInitialDemoBookings,
   getInitialDemoBlockouts,
 } from "@/lib/seedData";
+
+export interface FrostByteExportPayload {
+  version: number;
+  exportedAt: string;
+  data: {
+    categories: TrailerCategory[];
+    units: TrailerUnit[];
+    bookings: Booking[];
+    blockouts: TrailerBlockout[];
+    users: UserProfile[];
+    premiumDates: PremiumDate[];
+    counties: CountyRule[];
+  };
+}
 
 interface FrostByteContextType {
   firebaseUser: FirebaseUser | null;
@@ -48,6 +67,8 @@ interface FrostByteContextType {
   bookings: Booking[];
   blockouts: TrailerBlockout[];
   users: UserProfile[];
+  premiumDates: PremiumDate[];
+  counties: CountyRule[];
 
   // Auth & Quick Persona Switcher
   loginWithEmail: (email: string, pass: string) => Promise<void>;
@@ -61,7 +82,7 @@ interface FrostByteContextType {
   switchPreviewUser: (user: UserProfile) => void;
 
   // CRUD Operations (Synced to Firestore + Local State)
-  saveBooking: (booking: Booking) => Promise<void>;
+  saveBooking: (booking: Booking, auditNote?: string) => Promise<void>;
   deleteBooking: (bookingId: string) => Promise<void>;
   saveCategory: (category: TrailerCategory) => Promise<void>;
   deleteCategory: (categoryId: string) => Promise<void>;
@@ -71,6 +92,12 @@ interface FrostByteContextType {
   deleteBlockout: (blockoutId: string) => Promise<void>;
   saveUserProfile: (profile: UserProfile) => Promise<void>;
   deleteUserProfile: (uid: string) => Promise<void>;
+  savePremiumDate: (pd: PremiumDate) => Promise<void>;
+  deletePremiumDate: (id: string) => Promise<void>;
+  saveCounty: (county: CountyRule) => Promise<void>;
+  deleteCounty: (id: string) => Promise<void>;
+  exportAllData: () => FrostByteExportPayload;
+  importAllData: (payload: FrostByteExportPayload) => Promise<void>;
   reseedDefaultData: () => Promise<void>;
 }
 
@@ -84,6 +111,8 @@ const LS_KEYS = {
   BOOKINGS: "fb_bookings_v1",
   BLOCKOUTS: "fb_blockouts_v1",
   USERS: "fb_users_v1",
+  PREMIUM_DATES: "fb_premium_dates_v1",
+  COUNTIES: "fb_counties_v1",
   PREVIEW_UID: "fb_preview_uid_v1",
 };
 
@@ -121,6 +150,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     getInitialDemoBlockouts()
   );
   const [users, setUsers] = useState<UserProfile[]>(DEFAULT_DRIVERS_AND_USERS);
+  const [premiumDates, setPremiumDates] = useState<PremiumDate[]>(
+    DEFAULT_PREMIUM_DATES
+  );
+  const [counties, setCounties] = useState<CountyRule[]>(DEFAULT_COUNTIES);
 
   // Load local storage cache first for instant zero-latency UI, or refresh demo dates to client Date.now()
   useEffect(() => {
@@ -147,6 +180,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       }
       const us = localStorage.getItem(LS_KEYS.USERS);
       if (us) setUsers(JSON.parse(us));
+      const pd = localStorage.getItem(LS_KEYS.PREMIUM_DATES);
+      if (pd) setPremiumDates(JSON.parse(pd));
+      const ct = localStorage.getItem(LS_KEYS.COUNTIES);
+      if (ct) setCounties(JSON.parse(ct));
     } catch {
       // ignore local storage parse issue
     }
@@ -172,6 +209,12 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         });
         getInitialDemoBlockouts().forEach((blk) => {
           batch.set(doc(db, "blockouts", blk.id), blk);
+        });
+        DEFAULT_PREMIUM_DATES.forEach((pd) => {
+          batch.set(doc(db, "premiumDates", pd.id), pd);
+        });
+        DEFAULT_COUNTIES.forEach((ct) => {
+          batch.set(doc(db, "counties", ct.id), ct);
         });
         await batch.commit();
       }
@@ -255,12 +298,42 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       () => {}
     );
 
+    const unsubPremiumDates = onSnapshot(
+      collection(db, "premiumDates"),
+      (snap) => {
+        if (!snap.empty) {
+          const list = snap.docs
+            .map((d) => d.data() as PremiumDate)
+            .sort((a, b) => a.startDate.localeCompare(b.startDate));
+          setPremiumDates(list);
+          localStorage.setItem(LS_KEYS.PREMIUM_DATES, JSON.stringify(list));
+        }
+      },
+      () => {}
+    );
+
+    const unsubCounties = onSnapshot(
+      collection(db, "counties"),
+      (snap) => {
+        if (!snap.empty) {
+          const list = snap.docs
+            .map((d) => d.data() as CountyRule)
+            .sort((a, b) => a.county.localeCompare(b.county));
+          setCounties(list);
+          localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(list));
+        }
+      },
+      () => {}
+    );
+
     return () => {
       unsubCats();
       unsubUnits();
       unsubBookings();
       unsubBlockouts();
       unsubUsers();
+      unsubPremiumDates();
+      unsubCounties();
     };
   }, []);
 
@@ -334,10 +407,69 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     return JSON.parse(JSON.stringify(obj));
   }
 
-  const saveBooking = async (booking: Booking) => {
+  const saveBooking = async (booking: Booking, auditNote?: string) => {
+    const existing = bookings.find((b) => b.id === booking.id);
+    const nowIso = new Date().toISOString();
+    const actor = currentUser?.email || booking.customerEmail || "system";
+    const newEntries: BookingAuditEntry[] = [];
+
+    if (!existing) {
+      newEntries.push({
+        id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: nowIso,
+        actor,
+        action: `Booking created (${booking.status})`,
+        note: auditNote,
+      });
+    } else {
+      if (existing.status !== booking.status) {
+        newEntries.push({
+          id: `audit-${Date.now()}-st-${Math.random().toString(36).slice(2, 5)}`,
+          timestamp: nowIso,
+          actor,
+          action: `Status changed: "${existing.status}" → "${booking.status}"`,
+          note: auditNote,
+        });
+      }
+      if ((existing.paymentStatus || "unpaid") !== (booking.paymentStatus || "unpaid")) {
+        newEntries.push({
+          id: `audit-${Date.now()}-pay-${Math.random().toString(36).slice(2, 5)}`,
+          timestamp: nowIso,
+          actor,
+          action: `Payment status changed: "${existing.paymentStatus || "unpaid"}" → "${booking.paymentStatus || "unpaid"}"`,
+          note: auditNote,
+        });
+      }
+      const prevAlloc = existing.trailers.map((t) => t.allocatedUnitCode || "unassigned").join(",");
+      const nextAlloc = booking.trailers.map((t) => t.allocatedUnitCode || "unassigned").join(",");
+      if (prevAlloc !== nextAlloc) {
+        newEntries.push({
+          id: `audit-${Date.now()}-alloc-${Math.random().toString(36).slice(2, 5)}`,
+          timestamp: nowIso,
+          actor,
+          action: `Unit allocation updated (${prevAlloc} → ${nextAlloc})`,
+          note: auditNote,
+        });
+      }
+      if (newEntries.length === 0 && auditNote) {
+        newEntries.push({
+          id: `audit-${Date.now()}-note-${Math.random().toString(36).slice(2, 5)}`,
+          timestamp: nowIso,
+          actor,
+          action: auditNote,
+        });
+      }
+    }
+
+    const mergedAuditLogs = [
+      ...(booking.auditLogs || existing?.auditLogs || []),
+      ...newEntries,
+    ];
+
     const clean = stripUndefined({
       ...booking,
-      updatedAt: new Date().toISOString(),
+      auditLogs: mergedAuditLogs,
+      updatedAt: nowIso,
     });
     setBookings((prev) => {
       const idx = prev.findIndex((b) => b.id === clean.id);
@@ -621,6 +753,146 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     setCurrentUser(user);
   };
 
+  const savePremiumDate = async (pd: PremiumDate) => {
+    const clean = stripUndefined(pd);
+    setPremiumDates((prev) => {
+      const idx = prev.findIndex((p) => p.id === clean.id);
+      const next = (
+        idx >= 0
+          ? prev.map((p) => (p.id === clean.id ? clean : p))
+          : [...prev, clean]
+      ).sort((a, b) => a.startDate.localeCompare(b.startDate));
+      localStorage.setItem(LS_KEYS.PREMIUM_DATES, JSON.stringify(next));
+      return next;
+    });
+    try {
+      await setDoc(doc(db, "premiumDates", clean.id), clean);
+    } catch (err) {
+      console.warn("Firestore savePremiumDate fallback:", err);
+    }
+  };
+
+  const deletePremiumDate = async (id: string) => {
+    setPremiumDates((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      localStorage.setItem(LS_KEYS.PREMIUM_DATES, JSON.stringify(next));
+      return next;
+    });
+    try {
+      await deleteDoc(doc(db, "premiumDates", id));
+    } catch (err) {
+      console.warn("Firestore deletePremiumDate fallback:", err);
+    }
+  };
+
+  const saveCounty = async (county: CountyRule) => {
+    const clean = stripUndefined(county);
+    setCounties((prev) => {
+      const idx = prev.findIndex((c) => c.id === clean.id);
+      const next = (
+        idx >= 0
+          ? prev.map((c) => (c.id === clean.id ? clean : c))
+          : [...prev, clean]
+      ).sort((a, b) => a.county.localeCompare(b.county));
+      localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(next));
+      return next;
+    });
+    try {
+      await setDoc(doc(db, "counties", clean.id), clean);
+    } catch (err) {
+      console.warn("Firestore saveCounty fallback:", err);
+    }
+  };
+
+  const deleteCounty = async (id: string) => {
+    setCounties((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(next));
+      return next;
+    });
+    try {
+      await deleteDoc(doc(db, "counties", id));
+    } catch (err) {
+      console.warn("Firestore deleteCounty fallback:", err);
+    }
+  };
+
+  const exportAllData = (): FrostByteExportPayload => ({
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data: {
+      categories,
+      units,
+      bookings,
+      blockouts,
+      users,
+      premiumDates,
+      counties,
+    },
+  });
+
+  const importAllData = async (payload: FrostByteExportPayload) => {
+    const d = payload.data;
+    if (Array.isArray(d.categories)) {
+      const normalized = d.categories.map(normalizeCategory);
+      setCategories(normalized);
+      localStorage.setItem(LS_KEYS.CATEGORIES, JSON.stringify(normalized));
+    }
+    if (Array.isArray(d.units)) {
+      setUnits(d.units);
+      localStorage.setItem(LS_KEYS.UNITS, JSON.stringify(d.units));
+    }
+    if (Array.isArray(d.bookings)) {
+      setBookings(d.bookings);
+      localStorage.setItem(LS_KEYS.BOOKINGS, JSON.stringify(d.bookings));
+    }
+    if (Array.isArray(d.blockouts)) {
+      setBlockouts(d.blockouts);
+      localStorage.setItem(LS_KEYS.BLOCKOUTS, JSON.stringify(d.blockouts));
+    }
+    if (Array.isArray(d.users)) {
+      setUsers(d.users);
+      localStorage.setItem(LS_KEYS.USERS, JSON.stringify(d.users));
+    }
+    if (Array.isArray(d.premiumDates)) {
+      setPremiumDates(d.premiumDates);
+      localStorage.setItem(LS_KEYS.PREMIUM_DATES, JSON.stringify(d.premiumDates));
+    }
+    if (Array.isArray(d.counties)) {
+      setCounties(d.counties);
+      localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(d.counties));
+    }
+
+    try {
+      const batch = writeBatch(db);
+      d.categories?.forEach((cat) =>
+        batch.set(doc(db, "trailerCategories", cat.id), stripUndefined(cat))
+      );
+      d.units?.forEach((unit) =>
+        batch.set(doc(db, "trailerUnits", unit.id), stripUndefined(unit))
+      );
+      d.users?.forEach((usr) =>
+        batch.set(doc(db, "users", usr.uid), stripUndefined(usr))
+      );
+      d.bookings?.forEach((bk) =>
+        batch.set(doc(db, "bookings", bk.id), stripUndefined(bk))
+      );
+      d.blockouts?.forEach((blk) =>
+        batch.set(doc(db, "blockouts", blk.id), stripUndefined(blk))
+      );
+      d.premiumDates?.forEach((pd) =>
+        batch.set(doc(db, "premiumDates", pd.id), stripUndefined(pd))
+      );
+      d.counties?.forEach((ct) =>
+        batch.set(doc(db, "counties", ct.id), stripUndefined(ct))
+      );
+      await batch.commit();
+      setFirestoreConnected(true);
+    } catch (err) {
+      console.warn("Firestore importAllData fallback:", err);
+    }
+  };
+
   const reseedDefaultData = async () => {
     const demoBookings = getInitialDemoBookings();
     const demoBlockouts = getInitialDemoBlockouts();
@@ -629,6 +901,8 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     setUsers(DEFAULT_DRIVERS_AND_USERS);
     setBookings(demoBookings);
     setBlockouts(demoBlockouts);
+    setPremiumDates(DEFAULT_PREMIUM_DATES);
+    setCounties(DEFAULT_COUNTIES);
 
     localStorage.setItem(
       LS_KEYS.CATEGORIES,
@@ -641,6 +915,11 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     );
     localStorage.setItem(LS_KEYS.BOOKINGS, JSON.stringify(demoBookings));
     localStorage.setItem(LS_KEYS.BLOCKOUTS, JSON.stringify(demoBlockouts));
+    localStorage.setItem(
+      LS_KEYS.PREMIUM_DATES,
+      JSON.stringify(DEFAULT_PREMIUM_DATES)
+    );
+    localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(DEFAULT_COUNTIES));
 
     try {
       const batch = writeBatch(db);
@@ -658,6 +937,12 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       });
       demoBlockouts.forEach((blk) => {
         batch.set(doc(db, "blockouts", blk.id), stripUndefined(blk));
+      });
+      DEFAULT_PREMIUM_DATES.forEach((pd) => {
+        batch.set(doc(db, "premiumDates", pd.id), stripUndefined(pd));
+      });
+      DEFAULT_COUNTIES.forEach((ct) => {
+        batch.set(doc(db, "counties", ct.id), stripUndefined(ct));
       });
       await batch.commit();
       setFirestoreConnected(true);
@@ -679,6 +964,8 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         bookings,
         blockouts,
         users,
+        premiumDates,
+        counties,
         loginWithEmail,
         registerCustomerWithEmail,
         loginWithGoogle,
@@ -694,6 +981,12 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         deleteBlockout,
         saveUserProfile,
         deleteUserProfile,
+        savePremiumDate,
+        deletePremiumDate,
+        saveCounty,
+        deleteCounty,
+        exportAllData,
+        importAllData,
         reseedDefaultData,
       }}
     >

@@ -12,8 +12,11 @@ import {
   SurfaceTypeOption,
 } from "@/types";
 import {
+  addWorkingDays,
   calculateBookingPricing,
   getAvailableUnitsForCategory,
+  isValidWhat3Words,
+  normalizeWhat3Words,
 } from "@/lib/availability";
 import { DEFAULT_BOOKING_ADDONS } from "@/lib/seedData";
 import {
@@ -30,6 +33,7 @@ import {
   Sparkles,
   ArrowRight,
   Info,
+  ExternalLink,
 } from "lucide-react";
 
 const STORAGE_TEMPS: StorageTemperatureOption[] = [
@@ -65,6 +69,8 @@ export default function BookingPage() {
     bookings,
     blockouts,
     users,
+    premiumDates,
+    counties,
     saveBooking,
     saveUserProfile,
     switchPreviewUser,
@@ -94,6 +100,7 @@ export default function BookingPage() {
   const [deliveryCity, setDeliveryCity] = useState("");
   const [deliveryCounty, setDeliveryCounty] = useState("");
   const [deliveryPostCode, setDeliveryPostCode] = useState("");
+  const [deliveryWhat3Words, setDeliveryWhat3Words] = useState("");
   const [deliveryContactFirstName, setDeliveryContactFirstName] = useState("");
   const [deliveryContactLastName, setDeliveryContactLastName] = useState("");
   const [deliveryContactPhone, setDeliveryContactPhone] = useState("");
@@ -285,7 +292,9 @@ export default function BookingPage() {
       selectedAddonIds,
       dropOffDate,
       pickUpDate,
-      categories
+      categories,
+      0,
+      premiumDates
     );
   }, [
     requestedTrailers,
@@ -293,7 +302,29 @@ export default function BookingPage() {
     dropOffDate,
     pickUpDate,
     categories,
+    premiumDates,
   ]);
+
+  const matchedCountyRule = useMemo(() => {
+    const trimmed = deliveryCounty.trim().toLowerCase();
+    if (!trimmed) return null;
+    return counties.find((c) => c.county.toLowerCase() === trimmed) || null;
+  }, [deliveryCounty, counties]);
+
+  const countyBlocked = Boolean(matchedCountyRule && !matchedCountyRule.deliver);
+
+  const [minWorkingDropoffIso, setMinWorkingDropoffIso] = useState("");
+  useEffect(() => {
+    const minDate = addWorkingDays(new Date(), 2);
+    const y = minDate.getFullYear();
+    const m = String(minDate.getMonth() + 1).padStart(2, "0");
+    const d = String(minDate.getDate()).padStart(2, "0");
+    setMinWorkingDropoffIso(`${y}-${m}-${d}`);
+  }, []);
+
+  const leadTimeWarning = Boolean(
+    minWorkingDropoffIso && dropOffDate && dropOffDate < minWorkingDropoffIso
+  );
 
   const addTrailerRow = (defaultCategoryId?: string) => {
     setRequestedTrailers((prev) => [
@@ -337,6 +368,20 @@ export default function BookingPage() {
 
     if (dropOffDate > pickUpDate) {
       setSubmitError("Pick Up Date must be on or after Drop Off Date.");
+      return;
+    }
+
+    if (countyBlocked) {
+      setSubmitError(
+        `We are currently unable to deliver to ${matchedCountyRule?.county}. Please select a deliverable county.`
+      );
+      return;
+    }
+
+    if (deliveryWhat3Words.trim() && !isValidWhat3Words(deliveryWhat3Words)) {
+      setSubmitError(
+        "what3words address must be in the format ///word.word.word (3 words separated by dots)."
+      );
       return;
     }
 
@@ -460,6 +505,9 @@ export default function BookingPage() {
           county: deliveryCounty.trim(),
           postCode: deliveryPostCode.trim(),
         },
+        deliveryWhat3Words: deliveryWhat3Words.trim()
+          ? normalizeWhat3Words(deliveryWhat3Words) || deliveryWhat3Words.trim()
+          : undefined,
         deliveryContactFirstName:
           deliveryContactFirstName.trim() || customerFirstName.trim(),
         deliveryContactLastName:
@@ -485,11 +533,13 @@ export default function BookingPage() {
         additionalComments: additionalComments.trim() || undefined,
         subtotalHire: pricing.subtotalHire,
         discountAmount: pricing.discountAmount,
+        premiumSurchargeTotal: pricing.premiumSurchargeTotal,
         addonsTotal: pricing.addonsTotal,
         deliveryFeeTotal: pricing.deliveryFeeTotal,
         vatAmount: pricing.vatAmount,
         totalPrice: pricing.totalPrice,
         depositTotal: pricing.depositTotal,
+        paymentStatus: "unpaid",
         status: "Pending Approval",
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -1265,13 +1315,39 @@ export default function BookingPage() {
                 </label>
                 <input
                   id="delivery-county"
+                  list="frostbyte-counties"
                   type="text"
                   required
                   value={deliveryCounty}
                   onChange={(e) => setDeliveryCounty(e.target.value)}
-                  placeholder="County"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900"
+                  placeholder="Select or type county"
+                  className={`w-full rounded-xl border px-3.5 py-2 text-sm text-slate-900 ${
+                    countyBlocked
+                      ? "border-red-400 bg-red-50/40"
+                      : "border-slate-300"
+                  }`}
                 />
+                <datalist id="frostbyte-counties">
+                  {counties.map((c) => (
+                    <option key={c.id} value={c.county} />
+                  ))}
+                </datalist>
+                {matchedCountyRule && !matchedCountyRule.deliver && (
+                  <p className="text-xs text-red-600 font-medium mt-1">
+                    Delivery unavailable in {matchedCountyRule.county} (
+                    {matchedCountyRule.zone}).
+                  </p>
+                )}
+                {matchedCountyRule && matchedCountyRule.deliver && (
+                  <p className="text-xs text-emerald-700 font-medium mt-1">
+                    ✓ Delivery available ({matchedCountyRule.zone})
+                  </p>
+                )}
+                {deliveryCounty.trim() && !matchedCountyRule && (
+                  <p className="text-xs text-slate-500 font-medium mt-1">
+                    Unlisted county — delivery coverage will be confirmed on dispatch.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -1287,6 +1363,45 @@ export default function BookingPage() {
                   placeholder="e.g. OX20 1PP"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900"
                 />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="flex items-center justify-between text-xs font-semibold text-slate-700 mb-1">
+                  <span>
+                    what3words Location{" "}
+                    <span className="font-normal text-slate-400">
+                      (optional — pinpoints exact drop-off spot)
+                    </span>
+                  </span>
+                  <a
+                    href={
+                      normalizeWhat3Words(deliveryWhat3Words)
+                        ? `https://what3words.com/${normalizeWhat3Words(
+                            deliveryWhat3Words
+                          )}`
+                        : "https://what3words.com/"
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[#12458D] hover:underline font-medium"
+                  >
+                    <ExternalLink className="w-3 h-3" /> Find on map
+                  </a>
+                </label>
+                <input
+                  id="delivery-w3w"
+                  type="text"
+                  value={deliveryWhat3Words}
+                  onChange={(e) => setDeliveryWhat3Words(e.target.value)}
+                  placeholder="///filled.count.soap"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900"
+                />
+                {deliveryWhat3Words.trim() &&
+                  !isValidWhat3Words(deliveryWhat3Words) && (
+                    <p className="text-xs text-red-600 mt-1">
+                      Enter 3 words separated by dots, e.g. ///filled.count.soap
+                    </p>
+                  )}
               </div>
             </div>
 
@@ -1601,10 +1716,28 @@ export default function BookingPage() {
                   </span>
                 </div>
 
+                {pricing.premiumSurchargeTotal > 0 && (
+                  <div className="flex justify-between text-amber-700 font-semibold">
+                    <span>Peak / Premium Date Surcharge</span>
+                    <span>+£{pricing.premiumSurchargeTotal.toFixed(2)}</span>
+                  </div>
+                )}
+
                 {pricing.totalSavingsVsDaily > 0 && (
                   <div className="flex justify-between text-emerald-700 font-semibold">
                     <span>Package Rate Savings vs. Daily</span>
                     <span>-£{pricing.totalSavingsVsDaily.toFixed(2)}</span>
+                  </div>
+                )}
+
+                {leadTimeWarning && (
+                  <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                    <span>
+                      Standard notice is 2 working days (earliest{" "}
+                      <strong>{minWorkingDropoffIso}</strong>). Short-notice
+                      bookings are subject to dispatch confirmation.
+                    </span>
                   </div>
                 )}
 

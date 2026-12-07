@@ -117,6 +117,7 @@ export interface TrailerUnit {
   doorOpensOn?: UnitDoorSwing;
   customAttributes?: UnitCustomAttribute[];
   images?: UnitImage[];
+  archivedAt?: string | null;
 }
 
 export interface TrailerBlockout {
@@ -273,6 +274,43 @@ export interface Booking {
   // 11. Customer Change/Cancel Request Note & Admin Notes
   customerChangeRequestNote?: string;
   adminInternalNotes?: string;
+
+  // 12. FridgeBridge Features: what3words, Payment Status, Premium Surcharges & Audit Trail
+  deliveryWhat3Words?: string;
+  paymentStatus?: PaymentStatus;
+  premiumSurchargeTotal?: number;
+  auditLogs?: BookingAuditEntry[];
+
   createdAt: string;
   updatedAt: string;
+}
+
+export type PaymentStatus =
+  | "unpaid"
+  | "deposit_paid"
+  | "invoice_sent"
+  | "invoice_paid";
+
+export interface BookingAuditEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: string;
+  note?: string;
+}
+
+export interface PremiumDate {
+  id: string;
+  name: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  surchargePercent: number;
+  createdAt: string;
+}
+
+export interface CountyRule {
+  id: string;
+  county: string;
+  deliver: boolean;
+  zone: string;
 }

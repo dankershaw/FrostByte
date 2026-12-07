@@ -30,6 +30,8 @@ import {
 import { BookingDetailModal } from "@/components/BookingDetailModal";
 import { CustomerManager } from "@/components/admin/CustomerManager";
 import { AdminStaffManager } from "@/components/admin/AdminStaffManager";
+import { FleetAnalyticsPanel } from "@/components/admin/FleetAnalyticsPanel";
+import { FridgeBridgeSettingsManager } from "@/components/admin/FridgeBridgeSettingsManager";
 import { AdminPhoneBookingModal } from "@/components/AdminPhoneBookingModal";
 import {
   LayoutDashboard,
@@ -60,15 +62,19 @@ import {
   ShieldAlert,
   PhoneCall,
   CreditCard,
+  BarChart3,
+  Sliders,
 } from "lucide-react";
 
 type AdminTab =
+  | "overview"
   | "bookings"
   | "calendar"
   | "fleet"
   | "customers"
   | "admins"
-  | "categories";
+  | "categories"
+  | "coverage";
 
 const ALL_STATUSES: BookingStatus[] = [
   "Awaiting Deposit & Info",
@@ -104,6 +110,7 @@ export default function AdminDashboardPage() {
     bookings,
     blockouts,
     users,
+    premiumDates,
     saveBooking,
     deleteBooking,
     saveCategory,
@@ -515,6 +522,21 @@ export default function AdminDashboardPage() {
               Operations & Dispatch
             </p>
             <button
+              id="admin-tab-overview"
+              type="button"
+              onClick={() => setActiveTab("overview")}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                activeTab === "overview"
+                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
+                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <BarChart3 className="w-4 h-4" />
+                Fleet Analytics
+              </span>
+            </button>
+            <button
               id="admin-tab-bookings"
               type="button"
               onClick={() => setActiveTab("bookings")}
@@ -630,6 +652,22 @@ export default function AdminDashboardPage() {
               </span>
             </button>
 
+            <button
+              id="admin-tab-coverage"
+              type="button"
+              onClick={() => setActiveTab("coverage")}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                activeTab === "coverage"
+                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
+                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Sliders className="w-4 h-4" />
+                Peak Dates, Counties &amp; I/O
+              </span>
+            </button>
+
             <p className="px-2.5 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
               Quick Actions
             </p>
@@ -723,6 +761,7 @@ export default function AdminDashboardPage() {
         <header className="h-14 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-4">
             <h1 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+              {activeTab === "overview" && "Fleet Utilization & Revenue Analytics"}
               {activeTab === "bookings" && "Bookings Control & Driver Dispatch"}
               {activeTab === "calendar" &&
                 "Fleet Resource Gantt & Schedule Calendar"}
@@ -734,6 +773,8 @@ export default function AdminDashboardPage() {
                 "Customer Management & Account Dossiers"}
               {activeTab === "admins" &&
                 "Admin & Driver Access Management"}
+              {activeTab === "coverage" &&
+                "Peak Dates, Delivery Counties & Data Backup"}
             </h1>
 
             {/* Compact Inline KPI Pills */}
@@ -1683,7 +1724,8 @@ export default function AdminDashboardPage() {
               ? calculateCategoryNightsPricing(
                   previewCat,
                   previewDropOffDate,
-                  previewPickUpDate
+                  previewPickUpDate,
+                  premiumDates
                 )
               : null;
             const previewNetWithDelivery =
@@ -2070,6 +2112,9 @@ export default function AdminDashboardPage() {
             />
           )}
 
+          {/* VIEW 0: FLEET ANALYTICS & UTILIZATION */}
+          {activeTab === "overview" && <FleetAnalyticsPanel />}
+
           {/* VIEW 6: ADMIN & DRIVER MANAGEMENT */}
           {activeTab === "admins" && (
             <AdminStaffManager
@@ -2079,6 +2124,9 @@ export default function AdminDashboardPage() {
               onDeleteStaff={deleteUserProfile}
             />
           )}
+
+          {/* VIEW 7: PEAK DATES, COUNTIES & DATA I/O */}
+          {activeTab === "coverage" && <FridgeBridgeSettingsManager />}
         </div>
       </div>
 

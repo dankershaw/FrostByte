@@ -5,6 +5,8 @@ import {
   UserProfile,
   Booking,
   TrailerBlockout,
+  PremiumDate,
+  CountyRule,
 } from "@/types";
 
 export const DEFAULT_TRAILER_CATEGORIES: TrailerCategory[] = [
@@ -883,3 +885,37 @@ export function getInitialDemoBlockouts(nowMs = BASE_REF_MS): TrailerBlockout[] 
     },
   ];
 }
+
+export const DEFAULT_PREMIUM_DATES: PremiumDate[] = [
+  {
+    id: "prem-christmas-2026",
+    name: "Christmas & New Year Peak",
+    startDate: "2026-12-18",
+    endDate: "2027-01-03",
+    surchargePercent: 25,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  },
+  {
+    id: "prem-summer-bank-2027",
+    name: "Late Summer Bank Holiday",
+    startDate: "2027-08-27",
+    endDate: "2027-08-30",
+    surchargePercent: 20,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  },
+];
+
+export const DEFAULT_COUNTIES: CountyRule[] = [
+  { id: "cnty-glos", county: "Gloucestershire", deliver: true, zone: "South West" },
+  { id: "cnty-bristol", county: "Bristol", deliver: true, zone: "South West" },
+  { id: "cnty-somerset", county: "Somerset", deliver: true, zone: "South West" },
+  { id: "cnty-wiltshire", county: "Wiltshire", deliver: true, zone: "South West" },
+  { id: "cnty-oxon", county: "Oxfordshire", deliver: true, zone: "South East" },
+  { id: "cnty-worcs", county: "Worcestershire", deliver: true, zone: "West Midlands" },
+  { id: "cnty-heref", county: "Herefordshire", deliver: true, zone: "West Midlands" },
+  { id: "cnty-berks", county: "Berkshire", deliver: true, zone: "South East" },
+  { id: "cnty-devon", county: "Devon", deliver: true, zone: "South West" },
+  { id: "cnty-london", county: "Greater London", deliver: true, zone: "London" },
+  { id: "cnty-highland", county: "Highland (Scotland)", deliver: false, zone: "Out of Area" },
+  { id: "cnty-ni", county: "Northern Ireland", deliver: false, zone: "Out of Area" },
+];

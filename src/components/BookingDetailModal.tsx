@@ -1,7 +1,10 @@
 "use client";
 
-import React from "react";
-import { Booking, ProofOfOperation } from "@/types";
+import React, { useEffect } from "react";
+import { Booking, PaymentStatus, ProofOfOperation } from "@/types";
+import { useFrostByte } from "@/context/FrostByteContext";
+import { normalizeWhat3Words } from "@/lib/availability";
+import { hasAdminAccess } from "@/lib/roles";
 import {
   X,
   Printer,
@@ -15,6 +18,9 @@ import {
   Camera,
   FileSignature,
   Building2,
+  ExternalLink,
+  History,
+  CreditCard,
 } from "lucide-react";
 
 interface BookingDetailModalProps {
@@ -133,7 +139,25 @@ export function BookingDetailModal({
   booking,
   onClose,
 }: BookingDetailModalProps) {
+  const { bookings, currentUser, saveBooking } = useFrostByte();
+
+  useEffect(() => {
+    if (!booking) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [booking, onClose]);
+
   if (!booking) return null;
+
+  const liveBooking =
+    bookings.find((b) => b.id === booking.id) || booking;
+  const w3wNormalized = liveBooking.deliveryWhat3Words
+    ? normalizeWhat3Words(liveBooking.deliveryWhat3Words)
+    : null;
+  const isStaff = hasAdminAccess(currentUser);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
@@ -215,6 +239,17 @@ export function BookingDetailModal({
                     {booking.deliveryAddress.postCode}
                   </strong>
                 </p>
+                {w3wNormalized && (
+                  <a
+                    href={`https://what3words.com/${w3wNormalized}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 mt-1 text-xs font-semibold text-red-600 hover:underline"
+                  >
+                    <span>///{w3wNormalized}</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
               </div>
             </div>
 
@@ -409,6 +444,14 @@ export function BookingDetailModal({
                   </span>
                   <span>£{booking.subtotalHire.toFixed(2)}</span>
                 </div>
+                {(liveBooking.premiumSurchargeTotal ?? 0) > 0 && (
+                  <div className="flex justify-between text-amber-700 font-medium">
+                    <span>Peak / Premium Date Surcharge</span>
+                    <span>
+                      +£{(liveBooking.premiumSurchargeTotal ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                )}
                 {booking.discountAmount > 0 && (
                   <div className="flex justify-between text-emerald-700 font-medium">
                     <span>Multi-Day Tiered Discount</span>
@@ -464,17 +507,49 @@ export function BookingDetailModal({
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded font-bold text-[11px] ${
-                        booking.depositPaid
+                        liveBooking.depositPaid
                           ? "bg-emerald-100 text-emerald-800"
                           : "bg-amber-100 text-amber-800"
                       }`}
                     >
-                      {booking.depositPaid
-                        ? `Paid (${booking.depositPaymentMethod || "Card"})`
+                      {liveBooking.depositPaid
+                        ? `Paid (${liveBooking.depositPaymentMethod || "Card"})`
                         : "Unpaid"}
                     </span>
                   </div>
                 )}
+                <div className="flex justify-between items-center pt-1.5 border-t border-slate-200">
+                  <span className="text-slate-600 font-semibold flex items-center gap-1">
+                    <CreditCard className="w-3.5 h-3.5 text-[#12458D]" />
+                    Payment Status
+                  </span>
+                  {isStaff ? (
+                    <select
+                      value={liveBooking.paymentStatus || (liveBooking.depositPaid ? "deposit_paid" : "unpaid")}
+                      onChange={(e) => {
+                        const nextPay = e.target.value as PaymentStatus;
+                        saveBooking({
+                          ...liveBooking,
+                          paymentStatus: nextPay,
+                          depositPaid:
+                            nextPay === "deposit_paid" || nextPay === "invoice_paid"
+                              ? true
+                              : liveBooking.depositPaid,
+                        });
+                      }}
+                      className="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                    >
+                      <option value="unpaid">Unpaid</option>
+                      <option value="deposit_paid">Deposit Paid</option>
+                      <option value="invoice_sent">Invoice Sent</option>
+                      <option value="invoice_paid">Invoice Paid</option>
+                    </select>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded font-bold text-[11px] bg-slate-200 text-slate-800 capitalize">
+                      {(liveBooking.paymentStatus || (liveBooking.depositPaid ? "deposit_paid" : "unpaid")).replace("_", " ")}
+                    </span>
+                  )}
+                </div>
                 {booking.createdByAdmin && (
                   <div className="flex justify-between items-center">
                     <span className="text-slate-600 font-semibold">
@@ -509,6 +584,45 @@ export function BookingDetailModal({
               proof={booking.collectionProof}
             />
           )}
+
+          {/* Booking Audit Trail */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+            <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <History className="w-4 h-4 text-[#12458D]" />
+              Booking Audit Trail ({liveBooking.auditLogs?.length ?? 0})
+            </h4>
+            {liveBooking.auditLogs && liveBooking.auditLogs.length > 0 ? (
+              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                {[...liveBooking.auditLogs].reverse().map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="bg-white rounded-lg border border-slate-200 px-3 py-2 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1"
+                  >
+                    <div>
+                      <span className="font-semibold text-slate-900">
+                        {entry.action}
+                      </span>
+                      {entry.note && (
+                        <span className="text-slate-500 ml-2">
+                          ({entry.note})
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-500 shrink-0">
+                      {entry.actor} ·{" "}
+                      {new Date(entry.timestamp).toLocaleString()}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">
+                Created {new Date(liveBooking.createdAt).toLocaleString()} ·
+                Future status, payment, and unit-allocation updates will appear
+                here.
+              </p>
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -1,10 +1,39 @@
 import {
   Booking,
+  PremiumDate,
   TrailerBlockout,
   TrailerCategory,
   TrailerUnit,
 } from "@/types";
 import { DEFAULT_BOOKING_ADDONS } from "./seedData";
+
+/**
+ * Returns the date that is `n` working days (Mon–Fri) after `from`.
+ */
+export function addWorkingDays(from: Date, n: number): Date {
+  const result = new Date(from);
+  result.setHours(0, 0, 0, 0);
+  let remaining = n;
+  while (remaining > 0) {
+    result.setDate(result.getDate() + 1);
+    const dow = result.getDay();
+    if (dow !== 0 && dow !== 6) {
+      remaining--;
+    }
+  }
+  return result;
+}
+
+export const W3W_REGEX = /^(?:\/\/\/)?([a-z]+\.[a-z]+\.[a-z]+)$/i;
+
+export function isValidWhat3Words(value: string): boolean {
+  return W3W_REGEX.test(value.trim());
+}
+
+export function normalizeWhat3Words(value: string): string | null {
+  const m = W3W_REGEX.exec(value.trim());
+  return m ? m[1].toLowerCase() : null;
+}
 
 /**
  * Checks if two date ranges [startA, endA] and [startB, endB] (inclusive, YYYY-MM-DD) overlap.
@@ -43,8 +72,18 @@ export interface PricingSegment {
   rate: number;
 }
 
+export interface PremiumNightSurcharge {
+  date: string;
+  name: string;
+  surchargePercent: number;
+  surchargeAmount: number;
+}
+
 export interface CategoryNightsPricing {
   nights: number;
+  baseLineTotal: number;
+  premiumSurchargeTotal: number;
+  premiumNights: PremiumNightSurcharge[];
   netLineTotal: number;
   rawDailyTotal: number;
   savingsVsDaily: number;
@@ -61,12 +100,14 @@ export interface CategoryNightsPricing {
 /**
  * Finds the lowest-cost combination of Weekly (7 consecutive nights),
  * Weekend (Fri-Mon: Fri, Sat, Sun nights), Weekday (Tue-Thu: Tue, Wed nights),
- * and Daily (1 night) rates for a given category and date range.
+ * and Daily (1 night) rates for a given category and date range,
+ * then applies any per-night PremiumDate surcharges (highest surcharge wins on overlapping dates).
  */
 export function calculateCategoryNightsPricing(
   cat: TrailerCategory,
   dropOffDate: string,
-  pickUpDate: string
+  pickUpDate: string,
+  premiumDates: PremiumDate[] = []
 ): CategoryNightsPricing {
   const nights = calculateHireDays(dropOffDate, pickUpDate);
   const start = dropOffDate
@@ -80,10 +121,15 @@ export function calculateCategoryNightsPricing(
 
   // Day of week for each night (0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat)
   const nightDays: number[] = [];
+  const nightDates: string[] = [];
   for (let i = 0; i < nights; i++) {
     const d = new Date(start);
     d.setDate(d.getDate() + i);
     nightDays.push(d.getDay());
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    nightDates.push(`${yyyy}-${mm}-${dd}`);
   }
 
   interface DpState {
@@ -164,8 +210,45 @@ export function calculateCategoryNightsPricing(
   };
 
   const counts = { weekly: 0, weekend: 0, weekday: 0, daily: 0 };
+  const perNightRate: number[] = [];
   for (const seg of best.segments) {
     counts[seg.type] += 1;
+    const avg = seg.nights > 0 ? seg.rate / seg.nights : dailyRate;
+    for (let k = 0; k < seg.nights; k++) {
+      perNightRate.push(avg);
+    }
+  }
+
+  // Apply per-night premium date surcharges
+  const premiumNights: PremiumNightSurcharge[] = [];
+  let premiumSurchargeTotal = 0;
+  if (premiumDates.length > 0) {
+    for (let i = 0; i < nightDates.length; i++) {
+      const dateStr = nightDates[i];
+      let bestPd: PremiumDate | null = null;
+      for (const pd of premiumDates) {
+        if (dateStr >= pd.startDate && dateStr <= pd.endDate) {
+          if (!bestPd || pd.surchargePercent > bestPd.surchargePercent) {
+            bestPd = pd;
+          }
+        }
+      }
+      if (bestPd && bestPd.surchargePercent > 0) {
+        const baseNight = perNightRate[i] ?? dailyRate;
+        const surchargeAmount = Number(
+          ((baseNight * bestPd.surchargePercent) / 100).toFixed(2)
+        );
+        premiumSurchargeTotal = Number(
+          (premiumSurchargeTotal + surchargeAmount).toFixed(2)
+        );
+        premiumNights.push({
+          date: dateStr,
+          name: bestPd.name,
+          surchargePercent: bestPd.surchargePercent,
+          surchargeAmount,
+        });
+      }
+    }
   }
 
   const summaryParts: string[] = [];
@@ -183,15 +266,22 @@ export function calculateCategoryNightsPricing(
       `${counts.daily}× Daily (${counts.daily === 1 ? "1n" : `${counts.daily}n`})`
     );
   }
+  if (premiumNights.length > 0) {
+    summaryParts.push(`${premiumNights.length}× Peak Night(s)`);
+  }
 
   const rawDailyTotal = Number((dailyRate * nights).toFixed(2));
-  const netLineTotal = Number(best.cost.toFixed(2));
+  const baseLineTotal = Number(best.cost.toFixed(2));
+  const netLineTotal = Number((baseLineTotal + premiumSurchargeTotal).toFixed(2));
   const savingsVsDaily = Number(
-    Math.max(0, rawDailyTotal - netLineTotal).toFixed(2)
+    Math.max(0, rawDailyTotal - baseLineTotal).toFixed(2)
   );
 
   return {
     nights,
+    baseLineTotal,
+    premiumSurchargeTotal,
+    premiumNights,
     netLineTotal,
     rawDailyTotal,
     savingsVsDaily,
@@ -204,7 +294,7 @@ export function calculateCategoryNightsPricing(
 /**
  * Returns all physical TrailerUnits in a given category that are available
  * across [dropOffDate, pickUpDate], taking into account:
- * - Unit status (must not be 'Maintenance' or 'Retired')
+ * - Unit status (must not be 'Maintenance', 'Retired', or archived)
  * - Active bookings (not 'Cancelled') overlapping those dates
  * - Manual Admin block-outs overlapping those dates
  * - Units already tentatively claimed earlier in the same multi-trailer booking request
@@ -222,6 +312,7 @@ export function getAvailableUnitsForCategory(
   const categoryUnits = allUnits.filter(
     (u) =>
       u.categoryId === categoryId &&
+      !u.archivedAt &&
       u.status !== "Maintenance" &&
       u.status !== "Retired" &&
       !alreadyClaimedUnitIds.includes(u.id)
@@ -273,12 +364,14 @@ export function calculateBookingPricing(
   dropOffDate: string,
   pickUpDate: string,
   categories: TrailerCategory[],
-  adminDiscountAdjustment = 0
+  adminDiscountAdjustment = 0,
+  premiumDates: PremiumDate[] = []
 ) {
   const hireDays = calculateHireDays(dropOffDate, pickUpDate);
 
   let subtotalHire = 0;
   let totalSavingsVsDaily = 0;
+  let premiumSurchargeTotal = 0;
   let deliveryFeeTotal = 0;
   let depositTotal = 0;
 
@@ -291,6 +384,8 @@ export function calculateBookingPricing(
         rawTotal: 0,
         discountPercent: 0,
         discountValue: 0,
+        premiumSurchargeTotal: 0,
+        premiumNights: [] as PremiumNightSurcharge[],
         netLineTotal: 0,
         deliveryFee: 0,
         depositAmount: 0,
@@ -302,12 +397,14 @@ export function calculateBookingPricing(
     const catPricing = calculateCategoryNightsPricing(
       cat,
       dropOffDate,
-      pickUpDate
+      pickUpDate,
+      premiumDates
     );
     const depositAmount = cat.depositAmount ?? 0;
 
     subtotalHire += catPricing.netLineTotal;
     totalSavingsVsDaily += catPricing.savingsVsDaily;
+    premiumSurchargeTotal += catPricing.premiumSurchargeTotal;
     deliveryFeeTotal += cat.deliveryFee;
     depositTotal += depositAmount;
 
@@ -317,6 +414,8 @@ export function calculateBookingPricing(
       rawTotal: catPricing.rawDailyTotal,
       discountPercent: 0,
       discountValue: catPricing.savingsVsDaily,
+      premiumSurchargeTotal: catPricing.premiumSurchargeTotal,
+      premiumNights: catPricing.premiumNights,
       netLineTotal: catPricing.netLineTotal,
       deliveryFee: cat.deliveryFee,
       depositAmount,
@@ -360,6 +459,7 @@ export function calculateBookingPricing(
     subtotalHire: Number(subtotalHire.toFixed(2)),
     discountAmount: 0,
     totalSavingsVsDaily: Number(totalSavingsVsDaily.toFixed(2)),
+    premiumSurchargeTotal: Number(premiumSurchargeTotal.toFixed(2)),
     adminDiscountAdjustment: Number(safeAdminDiscount.toFixed(2)),
     addonsTotal: Number(addonsTotal.toFixed(2)),
     deliveryFeeTotal: Number(deliveryFeeTotal.toFixed(2)),
@@ -369,6 +469,153 @@ export function calculateBookingPricing(
     depositTotal: finalDepositTotal,
     lineBreakdown,
     addonsBreakdown,
+  };
+}
+
+export interface UnitUtilizationStat {
+  unitId: string;
+  unitCode: string;
+  unitName: string;
+  categoryName: string;
+  bookedNights: number;
+  windowNights: number;
+  utilizationPct: number;
+  rentalRevenue: number;
+  depositsCaptured: number;
+}
+
+export interface FleetStats {
+  startDate: string;
+  endDate: string;
+  windowNights: number;
+  fleetSize: number;
+  activeBookings: number;
+  cancelledBookings: number;
+  totalRentalRevenue: number;
+  totalDepositsCaptured: number;
+  totalDepositsRefunded: number;
+  fleetUtilizationPct: number;
+  perUnit: UnitUtilizationStat[];
+}
+
+/**
+ * Computes fleet utilization, revenue, and deposit metrics over [startDate, endDate]
+ * mirroring FridgeBridge's /admin/stats analytics.
+ */
+export function calculateFleetStats(
+  units: TrailerUnit[],
+  bookings: Booking[],
+  startDate: string,
+  endDate: string
+): FleetStats {
+  const startMs = new Date(startDate + "T00:00:00").getTime();
+  const endMs = new Date(endDate + "T00:00:00").getTime();
+  const windowNights = Math.max(
+    1,
+    Math.round((endMs - startMs) / (1000 * 60 * 60 * 24))
+  );
+
+  const activeUnits = units.filter((u) => !u.archivedAt);
+
+  const overlappingActive = bookings.filter(
+    (b) =>
+      b.status !== "Cancelled" &&
+      b.dropOffDate < endDate &&
+      b.pickUpDate > startDate
+  );
+
+  const cancelledBookings = bookings.filter(
+    (b) =>
+      b.status === "Cancelled" &&
+      b.dropOffDate < endDate &&
+      b.pickUpDate > startDate
+  ).length;
+
+  const totalDepositsRefunded = bookings
+    .filter(
+      (b) =>
+        b.status === "Cancelled" &&
+        b.depositPaid &&
+        b.dropOffDate < endDate &&
+        b.pickUpDate > startDate
+    )
+    .reduce((acc, b) => acc + (b.depositTotal ?? b.depositAmount ?? 0), 0);
+
+  const perUnit: UnitUtilizationStat[] = activeUnits.map((u) => {
+    let bookedNights = 0;
+    let rentalRevenue = 0;
+    let depositsCaptured = 0;
+
+    for (const b of overlappingActive) {
+      const matchingItems = b.trailers.filter(
+        (t) => t.allocatedUnitId === u.id
+      );
+      if (matchingItems.length === 0) continue;
+
+      const bStartMs = new Date(b.dropOffDate + "T00:00:00").getTime();
+      const bEndMs = new Date(b.pickUpDate + "T00:00:00").getTime();
+      const overlapStart = Math.max(startMs, bStartMs);
+      const overlapEnd = Math.min(endMs, bEndMs);
+      const nights = Math.max(
+        0,
+        Math.round((overlapEnd - overlapStart) / (1000 * 60 * 60 * 24))
+      );
+      bookedNights += nights;
+
+      const totalBookingNights = Math.max(1, b.hireDays || 1);
+      for (const item of matchingItems) {
+        rentalRevenue += (item.lineTotal * nights) / totalBookingNights;
+        if (b.depositPaid || b.paymentStatus === "deposit_paid" || b.paymentStatus === "invoice_paid") {
+          depositsCaptured += item.depositAmount ?? 0;
+        }
+      }
+    }
+
+    const utilizationPct = Math.min(
+      100,
+      Math.round(((bookedNights / windowNights) * 100) * 10) / 10
+    );
+
+    return {
+      unitId: u.id,
+      unitCode: u.unitCode,
+      unitName: u.name,
+      categoryName: u.categoryName,
+      bookedNights,
+      windowNights,
+      utilizationPct,
+      rentalRevenue: Number(rentalRevenue.toFixed(2)),
+      depositsCaptured: Number(depositsCaptured.toFixed(2)),
+    };
+  });
+
+  const totalRentalRevenue = Number(
+    perUnit.reduce((acc, u) => acc + u.rentalRevenue, 0).toFixed(2)
+  );
+  const totalDepositsCaptured = Number(
+    perUnit.reduce((acc, u) => acc + u.depositsCaptured, 0).toFixed(2)
+  );
+  const fleetUtilizationPct =
+    perUnit.length > 0
+      ? Math.round(
+          (perUnit.reduce((acc, u) => acc + u.utilizationPct, 0) /
+            perUnit.length) *
+            10
+        ) / 10
+      : 0;
+
+  return {
+    startDate,
+    endDate,
+    windowNights,
+    fleetSize: activeUnits.length,
+    activeBookings: overlappingActive.length,
+    cancelledBookings,
+    totalRentalRevenue,
+    totalDepositsCaptured,
+    totalDepositsRefunded: Number(totalDepositsRefunded.toFixed(2)),
+    fleetUtilizationPct,
+    perUnit,
   };
 }
 
