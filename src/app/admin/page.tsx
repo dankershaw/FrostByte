@@ -30,7 +30,6 @@ import {
 import { BookingDetailModal } from "@/components/BookingDetailModal";
 import { CustomerManager } from "@/components/admin/CustomerManager";
 import { AdminStaffManager } from "@/components/admin/AdminStaffManager";
-import { FleetAnalyticsPanel } from "@/components/admin/FleetAnalyticsPanel";
 import { FridgeBridgeSettingsManager } from "@/components/admin/FridgeBridgeSettingsManager";
 import { AdminPhoneBookingModal } from "@/components/AdminPhoneBookingModal";
 import {
@@ -62,12 +61,10 @@ import {
   ShieldAlert,
   PhoneCall,
   CreditCard,
-  BarChart3,
   Sliders,
 } from "lucide-react";
 
 type AdminTab =
-  | "overview"
   | "bookings"
   | "calendar"
   | "fleet"
@@ -513,21 +510,6 @@ export default function AdminDashboardPage() {
               Operations & Dispatch
             </p>
             <button
-              id="admin-tab-overview"
-              type="button"
-              onClick={() => setActiveTab("overview")}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
-                activeTab === "overview"
-                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
-                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <BarChart3 className="w-4 h-4" />
-                Fleet Analytics
-              </span>
-            </button>
-            <button
               id="admin-tab-bookings"
               type="button"
               onClick={() => setActiveTab("bookings")}
@@ -730,7 +712,6 @@ export default function AdminDashboardPage() {
         <header className="h-14 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-4">
             <h1 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-              {activeTab === "overview" && "Fleet Utilization & Revenue Analytics"}
               {activeTab === "bookings" && "Bookings Control & Driver Dispatch"}
               {activeTab === "calendar" &&
                 "Fleet Resource Gantt & Schedule Calendar"}
@@ -2080,9 +2061,6 @@ export default function AdminDashboardPage() {
               onSelectBooking={setSelectedBookingForModal}
             />
           )}
-
-          {/* VIEW 0: FLEET ANALYTICS & UTILIZATION */}
-          {activeTab === "overview" && <FleetAnalyticsPanel />}
 
           {/* VIEW 6: ADMIN & DRIVER MANAGEMENT */}
           {activeTab === "admins" && (
