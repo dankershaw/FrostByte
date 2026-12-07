@@ -787,6 +787,11 @@ export default function CustomerPortalPage() {
                     <span className="text-xl font-extrabold text-[#12458D]">
                       £{bk.totalPrice.toFixed(2)}
                     </span>
+                    {(bk.depositTotal ?? 0) > 0 && (
+                      <span className="text-[11px] font-semibold text-amber-700 block">
+                        + £{(bk.depositTotal ?? 0).toFixed(2)} Deposit
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -794,7 +799,8 @@ export default function CustomerPortalPage() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                   <div className="space-y-1">
                     <span className="text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-                      Hire Schedule ({bk.hireDays} Days)
+                      Hire Schedule ({bk.hireDays}{" "}
+                      {bk.hireDays === 1 ? "Night" : "Nights"})
                     </span>
                     <p className="font-bold text-slate-900">
                       Drop Off: {bk.dropOffDate}

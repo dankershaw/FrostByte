@@ -429,6 +429,8 @@ export default function BookingPage() {
             allocatedUnitCode: item.allocatedUnit?.unitCode || null,
             dailyRate: cat?.dailyRate || 0,
             lineTotal: linePrice?.netLineTotal || 0,
+            pricingBreakdownSummary: linePrice?.breakdownSummary || undefined,
+            depositAmount: linePrice?.depositAmount || cat?.depositAmount || 0,
           };
         }
       );
@@ -487,6 +489,7 @@ export default function BookingPage() {
         deliveryFeeTotal: pricing.deliveryFeeTotal,
         vatAmount: pricing.vatAmount,
         totalPrice: pricing.totalPrice,
+        depositTotal: pricing.depositTotal,
         status: "Pending Approval",
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -575,11 +578,16 @@ export default function BookingPage() {
             <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-200">
               <div>
                 <p className="text-xs text-slate-500">
-                  Total Hire Estimate (inc. 20% VAT & Delivery)
+                  Total Hire Estimate (inc. 20% VAT &amp; Delivery)
                 </p>
                 <p className="text-2xl font-bold text-[#12458D]">
                   £{confirmedBooking.totalPrice.toFixed(2)}
                 </p>
+                {(confirmedBooking.depositTotal ?? 0) > 0 && (
+                  <p className="text-xs font-semibold text-amber-700 mt-0.5">
+                    + £{(confirmedBooking.depositTotal ?? 0).toFixed(2)} Refundable Security Deposit (VAT-exempt)
+                  </p>
+                )}
               </div>
               <div className="flex items-center gap-3">
                 <button
@@ -827,8 +835,17 @@ export default function BookingPage() {
                         {cat.internalDimensions}
                       </span>
                       <span className="font-bold text-[#12458D]">
-                        £{cat.dailyRate}/day
+                        £{cat.dailyRate}/night
                       </span>
+                    </div>
+                    <div className="flex flex-wrap gap-x-2 gap-y-0.5 mt-1 text-[10px] text-slate-500">
+                      <span>Wknd: £{cat.weekendRate}</span>
+                      <span>·</span>
+                      <span>Wkday: £{cat.weekdayRate}</span>
+                      <span>·</span>
+                      <span>7n: £{cat.weeklyRate}</span>
+                      <span>·</span>
+                      <span>Dep: £{cat.depositAmount}</span>
                     </div>
                   </div>
                 );
@@ -896,7 +913,7 @@ export default function BookingPage() {
                             categoryAvailabilityMap[c.id]?.length || 0;
                           return (
                             <option key={c.id} value={c.id}>
-                              {c.name} — £{c.dailyRate}/day ({count} free)
+                              {c.name} — £{c.dailyRate}/night ({count} free)
                             </option>
                           );
                         })}
@@ -1517,7 +1534,7 @@ export default function BookingPage() {
                 Instant Hire Quote & Unit Reservation
               </span>
               <h3 className="text-lg font-bold mt-0.5">
-                {pricing.hireDays}-Day Refrigerated Hire
+                {pricing.hireDays}-Night Refrigerated Hire
               </h3>
               <p className="text-xs text-sky-100 mt-1 flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5" />
@@ -1544,9 +1561,14 @@ export default function BookingPage() {
                           {cat?.name}
                         </span>
                         <span className="font-bold text-slate-900">
-                          £{line?.rawTotal.toFixed(2)}
+                          £{line?.netLineTotal.toFixed(2)}
                         </span>
                       </div>
+                      {line?.breakdownSummary && (
+                        <p className="text-[11px] font-medium text-[#12458D]">
+                          {line.breakdownSummary}
+                        </p>
+                      )}
                       <div className="flex items-center justify-between text-[11px] text-slate-600">
                         <span className="flex items-center gap-1">
                           <ThermometerSnowflake className="w-3 h-3 text-[#12458D]" />
@@ -1571,22 +1593,18 @@ export default function BookingPage() {
               <div className="border-t border-slate-200 pt-3 space-y-2">
                 <div className="flex justify-between text-slate-600">
                   <span>
-                    Base Trailer Hire ({pricing.hireDays}{" "}
-                    {pricing.hireDays === 1 ? "day" : "days"})
+                    Trailer Hire ({pricing.hireDays}{" "}
+                    {pricing.hireDays === 1 ? "night" : "nights"})
                   </span>
                   <span className="font-medium text-slate-900">
                     £{pricing.subtotalHire.toFixed(2)}
                   </span>
                 </div>
 
-                {pricing.discountAmount > 0 && (
+                {pricing.totalSavingsVsDaily > 0 && (
                   <div className="flex justify-between text-emerald-700 font-semibold">
-                    <span>
-                      {pricing.hireDays >= 7
-                        ? "7+ Day Weekly Hire Discount"
-                        : "3+ Day Multi-Day Discount"}
-                    </span>
-                    <span>-£{pricing.discountAmount.toFixed(2)}</span>
+                    <span>Package Rate Savings vs. Daily</span>
+                    <span>-£{pricing.totalSavingsVsDaily.toFixed(2)}</span>
                   </div>
                 )}
 
@@ -1619,16 +1637,32 @@ export default function BookingPage() {
                 <div className="flex justify-between items-baseline border-t-2 border-slate-200 pt-3">
                   <div>
                     <span className="text-sm font-bold text-slate-900 block">
-                      Total Estimate
+                      Total Hire Estimate
                     </span>
                     <span className="text-[11px] text-slate-500">
-                      Subject to Admin confirmation
+                      Inc. VAT · Subject to Admin confirmation
                     </span>
                   </div>
                   <span className="text-2xl font-extrabold text-[#12458D]">
                     £{pricing.totalPrice.toFixed(2)}
                   </span>
                 </div>
+
+                {pricing.depositTotal > 0 && (
+                  <div className="flex justify-between items-center rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-900">
+                    <div>
+                      <span className="font-bold block">
+                        Refundable Security Deposit
+                      </span>
+                      <span className="text-[10px] text-amber-700">
+                        Fixed per unit · VAT-exempt
+                      </span>
+                    </div>
+                    <span className="font-mono font-bold text-sm">
+                      £{pricing.depositTotal.toFixed(2)}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <button

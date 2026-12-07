@@ -234,8 +234,11 @@ export default function HomePage() {
                     <span className="text-xl font-extrabold text-[#12458D]">
                       £{cat.dailyRate}
                       <span className="text-xs font-normal text-slate-500">
-                        /day + VAT
+                        /night + VAT
                       </span>
+                    </span>
+                    <span className="text-[10px] text-slate-500 block mt-0.5">
+                      Wknd £{cat.weekendRate} · 7n £{cat.weeklyRate} · Dep £{cat.depositAmount}
                     </span>
                   </div>
 

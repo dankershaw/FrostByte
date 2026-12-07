@@ -20,8 +20,9 @@ export function datesOverlap(
 }
 
 /**
- * Calculates the inclusive or billable hire days between dropOffDate and pickUpDate.
- * E.g. Drop-off Friday, Pick-up Monday = 3 days minimum (or 1 day if same day).
+ * Calculates the number of billable nights between dropOffDate and pickUpDate.
+ * Billed based on nights on hire over midnight (e.g. Fri -> Mon = 3 nights, Tue -> Thu = 2 nights, Mon -> Mon = 7 nights).
+ * Minimum 1 night if same-day.
  */
 export function calculateHireDays(
   dropOffDate: string,
@@ -31,8 +32,173 @@ export function calculateHireDays(
   const start = new Date(dropOffDate + "T00:00:00");
   const end = new Date(pickUpDate + "T00:00:00");
   const diffTime = end.getTime() - start.getTime();
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  return Math.max(1, diffDays);
+  const diffNights = Math.round(diffTime / (1000 * 60 * 60 * 24));
+  return Math.max(1, diffNights);
+}
+
+export interface PricingSegment {
+  type: "weekly" | "weekend" | "weekday" | "daily";
+  label: string;
+  nights: number;
+  rate: number;
+}
+
+export interface CategoryNightsPricing {
+  nights: number;
+  netLineTotal: number;
+  rawDailyTotal: number;
+  savingsVsDaily: number;
+  segments: PricingSegment[];
+  counts: {
+    weekly: number;
+    weekend: number;
+    weekday: number;
+    daily: number;
+  };
+  breakdownSummary: string;
+}
+
+/**
+ * Finds the lowest-cost combination of Weekly (7 consecutive nights),
+ * Weekend (Fri-Mon: Fri, Sat, Sun nights), Weekday (Tue-Thu: Tue, Wed nights),
+ * and Daily (1 night) rates for a given category and date range.
+ */
+export function calculateCategoryNightsPricing(
+  cat: TrailerCategory,
+  dropOffDate: string,
+  pickUpDate: string
+): CategoryNightsPricing {
+  const nights = calculateHireDays(dropOffDate, pickUpDate);
+  const start = dropOffDate
+    ? new Date(dropOffDate + "T00:00:00")
+    : new Date();
+
+  const dailyRate = cat.dailyRate ?? 0;
+  const weekdayRate = cat.weekdayRate ?? dailyRate * 2;
+  const weekendRate = cat.weekendRate ?? dailyRate * 3;
+  const weeklyRate = cat.weeklyRate ?? dailyRate * 7;
+
+  // Day of week for each night (0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat)
+  const nightDays: number[] = [];
+  for (let i = 0; i < nights; i++) {
+    const d = new Date(start);
+    d.setDate(d.getDate() + i);
+    nightDays.push(d.getDay());
+  }
+
+  interface DpState {
+    cost: number;
+    segments: PricingSegment[];
+  }
+
+  const dp: (DpState | null)[] = new Array(nights + 1).fill(null);
+  dp[0] = { cost: 0, segments: [] };
+
+  const tryTransition = (
+    fromIdx: number,
+    toIdx: number,
+    segment: PricingSegment
+  ) => {
+    const prev = dp[fromIdx];
+    if (!prev || toIdx > nights) return;
+    const candidateCost = Number((prev.cost + segment.rate).toFixed(2));
+    const existing = dp[toIdx];
+    if (!existing || candidateCost < existing.cost) {
+      dp[toIdx] = {
+        cost: candidateCost,
+        segments: [...prev.segments, segment],
+      };
+    }
+  };
+
+  for (let i = 0; i < nights; i++) {
+    if (!dp[i]) continue;
+
+    // 1. Daily (1 night)
+    tryTransition(i, i + 1, {
+      type: "daily",
+      label: "Daily",
+      nights: 1,
+      rate: dailyRate,
+    });
+
+    // 2. Weekday (Tue-Thu = Tue night [2] + Wed night [3])
+    if (i + 2 <= nights && nightDays[i] === 2 && nightDays[i + 1] === 3) {
+      tryTransition(i, i + 2, {
+        type: "weekday",
+        label: "Weekday (Tue–Thu)",
+        nights: 2,
+        rate: weekdayRate,
+      });
+    }
+
+    // 3. Weekend (Fri-Mon = Fri [5] + Sat [6] + Sun [0])
+    if (
+      i + 3 <= nights &&
+      nightDays[i] === 5 &&
+      nightDays[i + 1] === 6 &&
+      nightDays[i + 2] === 0
+    ) {
+      tryTransition(i, i + 3, {
+        type: "weekend",
+        label: "Weekend (Fri–Mon)",
+        nights: 3,
+        rate: weekendRate,
+      });
+    }
+
+    // 4. Weekly (any 7 consecutive nights)
+    if (i + 7 <= nights) {
+      tryTransition(i, i + 7, {
+        type: "weekly",
+        label: "Weekly (7 nights)",
+        nights: 7,
+        rate: weeklyRate,
+      });
+    }
+  }
+
+  const best = dp[nights] || {
+    cost: Number((dailyRate * nights).toFixed(2)),
+    segments: [],
+  };
+
+  const counts = { weekly: 0, weekend: 0, weekday: 0, daily: 0 };
+  for (const seg of best.segments) {
+    counts[seg.type] += 1;
+  }
+
+  const summaryParts: string[] = [];
+  if (counts.weekly > 0) {
+    summaryParts.push(`${counts.weekly}× Weekly (7n)`);
+  }
+  if (counts.weekend > 0) {
+    summaryParts.push(`${counts.weekend}× Weekend (Fri–Mon)`);
+  }
+  if (counts.weekday > 0) {
+    summaryParts.push(`${counts.weekday}× Weekday (Tue–Thu)`);
+  }
+  if (counts.daily > 0) {
+    summaryParts.push(
+      `${counts.daily}× Daily (${counts.daily === 1 ? "1n" : `${counts.daily}n`})`
+    );
+  }
+
+  const rawDailyTotal = Number((dailyRate * nights).toFixed(2));
+  const netLineTotal = Number(best.cost.toFixed(2));
+  const savingsVsDaily = Number(
+    Math.max(0, rawDailyTotal - netLineTotal).toFixed(2)
+  );
+
+  return {
+    nights,
+    netLineTotal,
+    rawDailyTotal,
+    savingsVsDaily,
+    segments: best.segments,
+    counts,
+    breakdownSummary: summaryParts.join(" + ") || `${nights}× Daily`,
+  };
 }
 
 /**
@@ -98,7 +264,8 @@ export function getAvailableUnitsForCategory(
 export const DEFAULT_DEPOSIT_PER_TRAILER = 100;
 
 /**
- * Calculates full tiered pricing breakdown for selected trailers and add-ons.
+ * Calculates full night-based combined pricing breakdown for selected trailers,
+ * add-ons, delivery fees, UK VAT (20%), and fixed refundable deposits (VAT-exempt).
  */
 export function calculateBookingPricing(
   selectedTrailers: { categoryId: string }[],
@@ -111,8 +278,9 @@ export function calculateBookingPricing(
   const hireDays = calculateHireDays(dropOffDate, pickUpDate);
 
   let subtotalHire = 0;
-  let discountAmount = 0;
+  let totalSavingsVsDaily = 0;
   let deliveryFeeTotal = 0;
+  let depositTotal = 0;
 
   const lineBreakdown = selectedTrailers.map((item) => {
     const cat = categories.find((c) => c.id === item.categoryId);
@@ -125,34 +293,35 @@ export function calculateBookingPricing(
         discountValue: 0,
         netLineTotal: 0,
         deliveryFee: 0,
+        depositAmount: 0,
+        breakdownSummary: "",
+        segments: [] as PricingSegment[],
       };
     }
 
-    const rawTotal = cat.dailyRate * hireDays;
-    let discountPercent = 0;
-    if (hireDays >= 7) {
-      discountPercent = cat.weeklyRateDiscountPercent;
-    } else if (hireDays >= 3) {
-      discountPercent = cat.threeDayDiscountPercent;
-    }
-
-    const discountValue = Number(
-      ((rawTotal * discountPercent) / 100).toFixed(2)
+    const catPricing = calculateCategoryNightsPricing(
+      cat,
+      dropOffDate,
+      pickUpDate
     );
-    const netLineTotal = Number((rawTotal - discountValue).toFixed(2));
+    const depositAmount = cat.depositAmount ?? 0;
 
-    subtotalHire += rawTotal;
-    discountAmount += discountValue;
+    subtotalHire += catPricing.netLineTotal;
+    totalSavingsVsDaily += catPricing.savingsVsDaily;
     deliveryFeeTotal += cat.deliveryFee;
+    depositTotal += depositAmount;
 
     return {
       categoryId: cat.id,
       dailyRate: cat.dailyRate,
-      rawTotal,
-      discountPercent,
-      discountValue,
-      netLineTotal,
+      rawTotal: catPricing.rawDailyTotal,
+      discountPercent: 0,
+      discountValue: catPricing.savingsVsDaily,
+      netLineTotal: catPricing.netLineTotal,
       deliveryFee: cat.deliveryFee,
+      depositAmount,
+      breakdownSummary: catPricing.breakdownSummary,
+      segments: catPricing.segments,
     };
   });
 
@@ -180,27 +349,24 @@ export function calculateBookingPricing(
   const safeAdminDiscount = Math.max(0, Number(adminDiscountAdjustment) || 0);
   const netBeforeVat = Math.max(
     0,
-    subtotalHire -
-      discountAmount -
-      safeAdminDiscount +
-      addonsTotal +
-      deliveryFeeTotal
+    subtotalHire - safeAdminDiscount + addonsTotal + deliveryFeeTotal
   );
   const vatAmount = Number((netBeforeVat * 0.2).toFixed(2));
   const totalPrice = Number((netBeforeVat + vatAmount).toFixed(2));
-  const depositAmount =
-    selectedTrailers.length * DEFAULT_DEPOSIT_PER_TRAILER;
+  const finalDepositTotal = Number(depositTotal.toFixed(2));
 
   return {
     hireDays,
     subtotalHire: Number(subtotalHire.toFixed(2)),
-    discountAmount: Number(discountAmount.toFixed(2)),
+    discountAmount: 0,
+    totalSavingsVsDaily: Number(totalSavingsVsDaily.toFixed(2)),
     adminDiscountAdjustment: Number(safeAdminDiscount.toFixed(2)),
     addonsTotal: Number(addonsTotal.toFixed(2)),
     deliveryFeeTotal: Number(deliveryFeeTotal.toFixed(2)),
     vatAmount,
     totalPrice,
-    depositAmount,
+    depositAmount: finalDepositTotal,
+    depositTotal: finalDepositTotal,
     lineBreakdown,
     addonsBreakdown,
   };

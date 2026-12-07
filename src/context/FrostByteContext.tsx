@@ -87,6 +87,22 @@ const LS_KEYS = {
   PREVIEW_UID: "fb_preview_uid_v1",
 };
 
+const normalizeCategory = (cat: Partial<TrailerCategory> & { id: string }): TrailerCategory => {
+  const fallback =
+    DEFAULT_TRAILER_CATEGORIES.find((d) => d.id === cat.id) ||
+    DEFAULT_TRAILER_CATEGORIES[0];
+  const dailyRate = cat.dailyRate ?? fallback.dailyRate;
+  return {
+    ...fallback,
+    ...cat,
+    dailyRate,
+    weekdayRate: cat.weekdayRate ?? fallback.weekdayRate ?? dailyRate * 2,
+    weekendRate: cat.weekendRate ?? fallback.weekendRate ?? dailyRate * 3,
+    weeklyRate: cat.weeklyRate ?? fallback.weeklyRate ?? dailyRate * 7,
+    depositAmount: cat.depositAmount ?? fallback.depositAmount ?? 250,
+  };
+};
+
 export function FrostByteProvider({ children }: { children: React.ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
@@ -111,7 +127,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     try {
       const now = Date.now();
       const c = localStorage.getItem(LS_KEYS.CATEGORIES);
-      if (c) setCategories(JSON.parse(c));
+      if (c) {
+        const parsed = JSON.parse(c) as (Partial<TrailerCategory> & { id: string })[];
+        setCategories(parsed.map(normalizeCategory));
+      }
       const u = localStorage.getItem(LS_KEYS.UNITS);
       if (u) setUnits(JSON.parse(u));
       const b = localStorage.getItem(LS_KEYS.BOOKINGS);
@@ -173,7 +192,9 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       collection(db, "trailerCategories"),
       (snap) => {
         if (!snap.empty) {
-          const list = snap.docs.map((d) => d.data() as TrailerCategory);
+          const list = snap.docs.map((d) =>
+            normalizeCategory(d.data() as Partial<TrailerCategory> & { id: string })
+          );
           setCategories(list);
           localStorage.setItem(LS_KEYS.CATEGORIES, JSON.stringify(list));
           setFirestoreConnected(true);

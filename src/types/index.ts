@@ -62,9 +62,11 @@ export interface TrailerCategory {
   payloadKg: number;
   powerRequirement: string; // e.g., "13A Standard UK Plug or 16A C-Form (230V)"
   supportedTemperatures: StorageTemperatureOption[];
-  dailyRate: number; // Base daily rate (£)
-  threeDayDiscountPercent: number; // e.g. 10% off for 3-6 days
-  weeklyRateDiscountPercent: number; // e.g. 20% off for 7+ days
+  dailyRate: number; // Base per-night rate (£)
+  weekdayRate: number; // Flat rate for Tue-Thu (2 nights) (£)
+  weekendRate: number; // Flat rate for Fri-Mon (3 nights) (£)
+  weeklyRate: number; // Flat rate for 7 consecutive nights (£)
+  depositAmount: number; // Fixed refundable security deposit per unit (£, VAT-exempt)
   deliveryFee: number; // Flat delivery & collection fee (£)
   features: string[];
 }
@@ -145,6 +147,8 @@ export interface BookedTrailerItem {
   allocatedUnitCode: string | null;
   dailyRate: number;
   lineTotal: number;
+  pricingBreakdownSummary?: string;
+  depositAmount?: number;
   deliveryDriverId?: string | null;
   deliveryDriverName?: string | null;
   collectionDriverId?: string | null;
@@ -248,6 +252,7 @@ export interface Booking {
   depositPaid?: boolean;
   depositPaidAt?: string;
   depositPaymentMethod?: string;
+  depositTotal?: number; // Refundable security deposit (VAT-exempt)
 
   // 8. Customer Delivery Questionnaire & Admin Creation Flag
   createdByAdmin?: boolean;

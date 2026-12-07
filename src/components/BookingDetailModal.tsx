@@ -403,7 +403,10 @@ export function BookingDetailModal({
               </h4>
               <div className="space-y-1.5 pt-1">
                 <div className="flex justify-between text-slate-600">
-                  <span>Base Trailer Hire ({booking.hireDays} days)</span>
+                  <span>
+                    Base Trailer Hire ({booking.hireDays}{" "}
+                    {booking.hireDays === 1 ? "night" : "nights"})
+                  </span>
                   <span>£{booking.subtotalHire.toFixed(2)}</span>
                 </div>
                 {booking.discountAmount > 0 && (
@@ -435,7 +438,7 @@ export function BookingDetailModal({
                   </div>
                 ))}
                 <div className="flex justify-between text-slate-600">
-                  <span>Delivery & Collection Logistics</span>
+                  <span>Delivery &amp; Collection Logistics</span>
                   <span>£{booking.deliveryFeeTotal.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600 border-t border-slate-200 pt-1.5">
@@ -448,16 +451,22 @@ export function BookingDetailModal({
                     £{booking.totalPrice.toFixed(2)}
                   </span>
                 </div>
-                {booking.depositAmount !== undefined && (
+                {(booking.depositAmount ?? booking.depositTotal ?? 0) > 0 && (
                   <div className="flex justify-between items-center pt-1.5 border-t border-slate-200">
                     <span className="text-slate-600 font-semibold">
-                      Deposit (£{booking.depositAmount.toFixed(2)})
+                      Deposit (£
+                      {(
+                        booking.depositAmount ??
+                        booking.depositTotal ??
+                        0
+                      ).toFixed(2)}
+                      {" · VAT-exempt"})
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded font-bold text-[11px] ${
                         booking.depositPaid
                           ? "bg-emerald-100 text-emerald-800"
-                          : "bg-red-100 text-red-800"
+                          : "bg-amber-100 text-amber-800"
                       }`}
                     >
                       {booking.depositPaid

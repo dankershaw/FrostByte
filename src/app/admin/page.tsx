@@ -16,7 +16,11 @@ import {
   UnitDoorSwing,
   UnitImage,
 } from "@/types";
-import { compressImageToDataUrl, datesOverlap } from "@/lib/availability";
+import {
+  compressImageToDataUrl,
+  datesOverlap,
+  calculateCategoryNightsPricing,
+} from "@/lib/availability";
 import {
   hasAdminAccess,
   hasDriverAccess,
@@ -120,6 +124,13 @@ export default function AdminDashboardPage() {
   const [selectedBookingForModal, setSelectedBookingForModal] =
     useState<Booking | null>(null);
   const [showPhoneBookingModal, setShowPhoneBookingModal] = useState(false);
+
+  // Pricing Breakdown Simulator state (Categories & Pricing tab)
+  const [previewCategoryId, setPreviewCategoryId] = useState<string>(
+    "cat-event-small-shelved"
+  );
+  const [previewDropOffDate, setPreviewDropOffDate] = useState<string>("2026-12-04");
+  const [previewPickUpDate, setPreviewPickUpDate] = useState<string>("2026-12-07");
 
   // Calendar sub-view state
   const [calendarMode, setCalendarMode] = useState<"gantt" | "month">("gantt");
@@ -1015,7 +1026,7 @@ export default function AdminDashboardPage() {
                             {bk.pickUpDate}
                           </div>
                           <div className="text-[11px] text-slate-500 mt-0.5">
-                            {bk.hireDays} hire days
+                            {bk.hireDays} {bk.hireDays === 1 ? "night" : "nights"}
                           </div>
                         </td>
 
@@ -1664,102 +1675,389 @@ export default function AdminDashboardPage() {
           )}
 
           {/* VIEW 4: COOLHIRE CATEGORIES & PRICING TABLE */}
-          {activeTab === "categories" && (
-            <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
-              <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                  CoolHire Trailer Categories & Live Rate Card (
-                  {categories.length})
-                </span>
-                <span className="text-[11px] text-slate-500">
-                  Edit daily rates or delivery fees below — changes sync live to
-                  Firestore & the customer booking wizard
-                </span>
+          {activeTab === "categories" && (() => {
+            const previewCat =
+              categories.find((c) => c.id === previewCategoryId) ||
+              categories[0];
+            const previewCalc = previewCat
+              ? calculateCategoryNightsPricing(
+                  previewCat,
+                  previewDropOffDate,
+                  previewPickUpDate
+                )
+              : null;
+            const previewNetWithDelivery =
+              previewCalc && previewCat
+                ? previewCalc.netLineTotal + previewCat.deliveryFee
+                : 0;
+            const previewVat = Number((previewNetWithDelivery * 0.2).toFixed(2));
+            const previewTotalIncVat = Number(
+              (previewNetWithDelivery + previewVat).toFixed(2)
+            );
+
+            const applyPreset = (startDayOfWeek: number, nights: number) => {
+              const base = new Date();
+              const diff = (startDayOfWeek - base.getDay() + 7) % 7 || 7;
+              base.setDate(base.getDate() + diff);
+              const end = new Date(base);
+              end.setDate(end.getDate() + nights);
+              setPreviewDropOffDate(base.toISOString().split("T")[0]);
+              setPreviewPickUpDate(end.toISOString().split("T")[0]);
+            };
+
+            return (
+              <div className="space-y-4">
+                {/* Pricing Structure Explainer */}
+                <div className="bg-sky-50/70 rounded-lg border border-sky-200 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#12458D]">
+                      How FrostByte Night-Based Pricing Works
+                    </h3>
+                    <span className="text-[11px] font-medium text-sky-900 bg-sky-100 px-2 py-0.5 rounded">
+                      Billed by nights on hire (shown as dates) · Packages auto-combine for lowest rate
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-[11px]">
+                    <div className="bg-white rounded border border-sky-100 p-2.5">
+                      <span className="font-bold text-slate-900 block">Daily Rate</span>
+                      <span className="text-slate-600">
+                        Per-night rate for single or extra nights outside a package.
+                      </span>
+                    </div>
+                    <div className="bg-white rounded border border-sky-100 p-2.5">
+                      <span className="font-bold text-slate-900 block">Weekday Rate (Tue–Thu)</span>
+                      <span className="text-slate-600">
+                        Flat rate covering <strong>2 nights</strong> (Tuesday &amp; Wednesday nights).
+                      </span>
+                    </div>
+                    <div className="bg-white rounded border border-sky-100 p-2.5">
+                      <span className="font-bold text-slate-900 block">Weekend Rate (Fri–Mon)</span>
+                      <span className="text-slate-600">
+                        Flat rate covering <strong>3 nights</strong> (Friday, Saturday &amp; Sunday nights).
+                      </span>
+                    </div>
+                    <div className="bg-white rounded border border-sky-100 p-2.5">
+                      <span className="font-bold text-slate-900 block">Weekly Rate (7 Nights)</span>
+                      <span className="text-slate-600">
+                        Flat rate for any <strong>7 consecutive nights</strong>. Combines with Weekend/Weekday/Daily.
+                      </span>
+                    </div>
+                    <div className="bg-white rounded border border-sky-100 p-2.5">
+                      <span className="font-bold text-slate-900 block">Deposit (Fixed / Unit)</span>
+                      <span className="text-slate-600">
+                        Refundable security deposit per trailer. <strong>VAT-exempt</strong> &amp; shown separately.
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Rate Card Table */}
+                <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-x-auto">
+                  <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                      CoolHire Trailer Categories &amp; Live Rate Card ({categories.length})
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      Edit any rate, deposit, or delivery fee below — changes sync live to Firestore &amp; customer booking
+                    </span>
+                  </div>
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-100 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                        <th className="py-2.5 px-3 font-bold">Code</th>
+                        <th className="py-2.5 px-3 font-bold">Category Name</th>
+                        <th className="py-2.5 px-3 font-bold">Daily (£/night)</th>
+                        <th className="py-2.5 px-3 font-bold">Weekday (£ · Tue–Thu)</th>
+                        <th className="py-2.5 px-3 font-bold">Weekend (£ · Fri–Mon)</th>
+                        <th className="py-2.5 px-3 font-bold">Weekly (£ · 7 nights)</th>
+                        <th className="py-2.5 px-3 font-bold">Deposit (£ · per unit)</th>
+                        <th className="py-2.5 px-3 font-bold">Delivery (£)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {categories.map((cat) => (
+                        <tr key={cat.id} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
+                            {cat.shortCode}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="font-bold text-[#12458D] block">
+                              {cat.name}
+                            </span>
+                            <span className="text-[10px] text-slate-500">
+                              {cat.internalDimensions}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <input
+                              type="number"
+                              min={0}
+                              value={cat.dailyRate}
+                              onChange={(e) =>
+                                saveCategory({
+                                  ...cat,
+                                  dailyRate: Number(e.target.value) || 0,
+                                })
+                              }
+                              className="w-20 rounded border border-slate-300 px-2 py-1 font-mono font-bold text-slate-900"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <input
+                              type="number"
+                              min={0}
+                              value={cat.weekdayRate}
+                              onChange={(e) =>
+                                saveCategory({
+                                  ...cat,
+                                  weekdayRate: Number(e.target.value) || 0,
+                                })
+                              }
+                              className="w-20 rounded border border-slate-300 px-2 py-1 font-mono font-bold text-slate-900"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <input
+                              type="number"
+                              min={0}
+                              value={cat.weekendRate}
+                              onChange={(e) =>
+                                saveCategory({
+                                  ...cat,
+                                  weekendRate: Number(e.target.value) || 0,
+                                })
+                              }
+                              className="w-20 rounded border border-slate-300 px-2 py-1 font-mono font-bold text-slate-900"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <input
+                              type="number"
+                              min={0}
+                              value={cat.weeklyRate}
+                              onChange={(e) =>
+                                saveCategory({
+                                  ...cat,
+                                  weeklyRate: Number(e.target.value) || 0,
+                                })
+                              }
+                              className="w-20 rounded border border-slate-300 px-2 py-1 font-mono font-bold text-slate-900"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <input
+                              type="number"
+                              min={0}
+                              value={cat.depositAmount}
+                              onChange={(e) =>
+                                saveCategory({
+                                  ...cat,
+                                  depositAmount: Number(e.target.value) || 0,
+                                })
+                              }
+                              className="w-20 rounded border border-amber-300 bg-amber-50/40 px-2 py-1 font-mono font-bold text-slate-900"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <input
+                              type="number"
+                              min={0}
+                              value={cat.deliveryFee}
+                              onChange={(e) =>
+                                saveCategory({
+                                  ...cat,
+                                  deliveryFee: Number(e.target.value) || 0,
+                                })
+                              }
+                              className="w-20 rounded border border-slate-300 px-2 py-1 font-mono font-bold text-slate-900"
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Live Pricing Breakdown Simulator */}
+                {previewCat && previewCalc && (
+                  <div className="bg-white rounded-lg border border-slate-200 shadow-2xs p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                      <div>
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                          Live Pricing Breakdown Simulator
+                        </h4>
+                        <p className="text-[11px] text-slate-500">
+                          Test how any date range is split into Weekly, Weekend, Weekday, and Daily nights
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => applyPreset(2, 2)}
+                          className="px-2 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                        >
+                          Tue–Thu (2n Weekday)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyPreset(5, 3)}
+                          className="px-2 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                        >
+                          Fri–Mon (3n Weekend)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyPreset(4, 4)}
+                          className="px-2 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                        >
+                          Thu–Mon (4n)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyPreset(1, 7)}
+                          className="px-2 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                        >
+                          7-Night Week
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyPreset(5, 10)}
+                          className="px-2 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                        >
+                          10-Night (Week + Weekend)
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                      <div className="lg:col-span-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2.5 text-xs">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Unit Category
+                          </label>
+                          <select
+                            value={previewCat.id}
+                            onChange={(e) => setPreviewCategoryId(e.target.value)}
+                            className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-900 bg-white"
+                          >
+                            {categories.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.shortCode} — {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Drop-off Date
+                          </label>
+                          <input
+                            type="date"
+                            value={previewDropOffDate}
+                            onChange={(e) => setPreviewDropOffDate(e.target.value)}
+                            className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Pick-up Date
+                          </label>
+                          <input
+                            type="date"
+                            value={previewPickUpDate}
+                            min={previewDropOffDate}
+                            onChange={(e) => setPreviewPickUpDate(e.target.value)}
+                            className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-8 bg-slate-50 rounded-lg border border-slate-200 p-3.5 text-xs space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900">
+                            {previewCalc.nights}{" "}
+                            {previewCalc.nights === 1 ? "Night" : "Nights"} on Hire{" "}
+                            <span className="font-normal text-slate-500">
+                              ({previewDropOffDate} → {previewPickUpDate})
+                            </span>
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-[#12458D]/10 text-[#12458D] font-bold">
+                            {previewCalc.breakdownSummary}
+                          </span>
+                        </div>
+
+                        {/* Segment pills */}
+                        <div className="flex flex-wrap gap-1.5">
+                          {previewCalc.segments.map((seg, i) => (
+                            <span
+                              key={i}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white border border-slate-200 text-[11px] font-medium text-slate-800"
+                            >
+                              <span className="font-bold text-[#12458D]">
+                                {seg.label}
+                              </span>
+                              <span className="text-slate-400">·</span>
+                              <span className="font-mono font-bold">
+                                £{seg.rate.toFixed(2)}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-slate-200">
+                          <div>
+                            <span className="text-[10px] uppercase text-slate-500 block">
+                              Net Hire
+                            </span>
+                            <span className="font-mono font-bold text-slate-900">
+                              £{previewCalc.netLineTotal.toFixed(2)}
+                            </span>
+                            {previewCalc.savingsVsDaily > 0 && (
+                              <span className="text-[10px] text-emerald-700 block">
+                                Saves £{previewCalc.savingsVsDaily.toFixed(2)} vs daily
+                              </span>
+                            )}
+                          </div>
+                          <div>
+                            <span className="text-[10px] uppercase text-slate-500 block">
+                              Delivery Fee
+                            </span>
+                            <span className="font-mono font-bold text-slate-900">
+                              £{previewCat.deliveryFee.toFixed(2)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] uppercase text-slate-500 block">
+                              VAT (20%)
+                            </span>
+                            <span className="font-mono font-bold text-slate-900">
+                              £{previewVat.toFixed(2)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] uppercase text-slate-500 block">
+                              Total (inc. VAT)
+                            </span>
+                            <span className="font-mono font-extrabold text-[#12458D]">
+                              £{previewTotalIncVat.toFixed(2)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] uppercase text-amber-700 block">
+                              Deposit (No VAT)
+                            </span>
+                            <span className="font-mono font-bold text-amber-800">
+                              £{previewCat.depositAmount.toFixed(2)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-100 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
-                    <th className="py-2.5 px-4 font-bold">Code</th>
-                    <th className="py-2.5 px-4 font-bold">Category Name</th>
-                    <th className="py-2.5 px-4 font-bold">Dimensions</th>
-                    <th className="py-2.5 px-4 font-bold">Daily Rate (£)</th>
-                    <th className="py-2.5 px-4 font-bold">3+ Day Disc (%)</th>
-                    <th className="py-2.5 px-4 font-bold">7+ Day Disc (%)</th>
-                    <th className="py-2.5 px-4 font-bold">Delivery Fee (£)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {categories.map((cat) => (
-                    <tr key={cat.id} className="hover:bg-slate-50">
-                      <td className="py-2.5 px-4 font-mono font-bold text-slate-900">
-                        {cat.shortCode}
-                      </td>
-                      <td className="py-2.5 px-4 font-bold text-[#12458D]">
-                        {cat.name}
-                      </td>
-                      <td className="py-2.5 px-4 text-slate-600">
-                        {cat.internalDimensions}
-                      </td>
-                      <td className="py-2.5 px-4">
-                        <input
-                          type="number"
-                          value={cat.dailyRate}
-                          onChange={(e) =>
-                            saveCategory({
-                              ...cat,
-                              dailyRate: Number(e.target.value) || 0,
-                            })
-                          }
-                          className="w-20 rounded border border-slate-300 px-2 py-1 font-mono font-bold text-slate-900"
-                        />
-                      </td>
-                      <td className="py-2.5 px-4">
-                        <input
-                          type="number"
-                          value={cat.threeDayDiscountPercent}
-                          onChange={(e) =>
-                            saveCategory({
-                              ...cat,
-                              threeDayDiscountPercent:
-                                Number(e.target.value) || 0,
-                            })
-                          }
-                          className="w-16 rounded border border-slate-300 px-2 py-1 font-mono text-slate-900"
-                        />
-                      </td>
-                      <td className="py-2.5 px-4">
-                        <input
-                          type="number"
-                          value={cat.weeklyRateDiscountPercent}
-                          onChange={(e) =>
-                            saveCategory({
-                              ...cat,
-                              weeklyRateDiscountPercent:
-                                Number(e.target.value) || 0,
-                            })
-                          }
-                          className="w-16 rounded border border-slate-300 px-2 py-1 font-mono text-slate-900"
-                        />
-                      </td>
-                      <td className="py-2.5 px-4">
-                        <input
-                          type="number"
-                          value={cat.deliveryFee}
-                          onChange={(e) =>
-                            saveCategory({
-                              ...cat,
-                              deliveryFee: Number(e.target.value) || 0,
-                            })
-                          }
-                          className="w-20 rounded border border-slate-300 px-2 py-1 font-mono font-bold text-slate-900"
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+            );
+          })()}
 
           {/* VIEW 5: CUSTOMER MANAGEMENT */}
           {activeTab === "customers" && (
@@ -1947,7 +2245,7 @@ export default function AdminDashboardPage() {
                 >
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} (£{c.dailyRate}/day)
+                      {c.name} (£{c.dailyRate}/night)
                     </option>
                   ))}
                 </select>
@@ -2065,7 +2363,6 @@ export default function AdminDashboardPage() {
                 />
               </div>
             </div>
-
             {/* Door Location & Opens On */}
             <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
