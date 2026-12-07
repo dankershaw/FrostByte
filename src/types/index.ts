@@ -34,6 +34,8 @@ export interface UserProfile {
   contacts?: CustomerContact[];
   vehicleReg?: string; // For drivers
   driverNotes?: string;
+  inviteToken?: string; // Magic/invite login token for admin-created customers
+  inviteCreatedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -173,6 +175,7 @@ export interface ProofOfOperation {
 }
 
 export type BookingStatus =
+  | "Awaiting Deposit & Info"
   | "Pending Approval"
   | "Confirmed"
   | "Allocated"
@@ -232,26 +235,37 @@ export interface Booking {
   assistanceAvailable: "Yes" | "No";
   additionalComments?: string;
 
-  // 7. Pricing Breakdown
+  // 7. Pricing Breakdown & Deposit
   subtotalHire: number;
   discountAmount: number;
+  adminDiscountAdjustment?: number;
+  priceOverrideNote?: string;
   addonsTotal: number;
   deliveryFeeTotal: number;
   vatAmount: number; // 20% UK VAT
   totalPrice: number;
+  depositAmount?: number;
+  depositPaid?: boolean;
+  depositPaidAt?: string;
+  depositPaymentMethod?: string;
 
-  // 8. Operations, Driver Allocation & Status
+  // 8. Customer Delivery Questionnaire & Admin Creation Flag
+  createdByAdmin?: boolean;
+  questionnaireCompleted?: boolean;
+  questionnaireCompletedAt?: string;
+
+  // 9. Operations, Driver Allocation & Status
   status: BookingStatus;
   deliveryDriverId?: string | null;
   deliveryDriverName?: string | null;
   collectionDriverId?: string | null;
   collectionDriverName?: string | null;
 
-  // 9. Delivery & Collection Proofs (Signatures & Photos in Firestore)
+  // 10. Delivery & Collection Proofs (Signatures & Photos in Firestore)
   deliveryProof?: ProofOfOperation | null;
   collectionProof?: ProofOfOperation | null;
 
-  // 10. Customer Change/Cancel Request Note & Admin Notes
+  // 11. Customer Change/Cancel Request Note & Admin Notes
   customerChangeRequestNote?: string;
   adminInternalNotes?: string;
   createdAt: string;

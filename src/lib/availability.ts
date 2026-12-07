@@ -95,6 +95,8 @@ export function getAvailableUnitsForCategory(
   });
 }
 
+export const DEFAULT_DEPOSIT_PER_TRAILER = 100;
+
 /**
  * Calculates full tiered pricing breakdown for selected trailers and add-ons.
  */
@@ -103,7 +105,8 @@ export function calculateBookingPricing(
   selectedAddonIds: string[],
   dropOffDate: string,
   pickUpDate: string,
-  categories: TrailerCategory[]
+  categories: TrailerCategory[],
+  adminDiscountAdjustment = 0
 ) {
   const hireDays = calculateHireDays(dropOffDate, pickUpDate);
 
@@ -174,19 +177,30 @@ export function calculateBookingPricing(
   }[];
 
   const addonsTotal = addonsBreakdown.reduce((acc, a) => acc + a.total, 0);
-  const netBeforeVat =
-    subtotalHire - discountAmount + addonsTotal + deliveryFeeTotal;
+  const safeAdminDiscount = Math.max(0, Number(adminDiscountAdjustment) || 0);
+  const netBeforeVat = Math.max(
+    0,
+    subtotalHire -
+      discountAmount -
+      safeAdminDiscount +
+      addonsTotal +
+      deliveryFeeTotal
+  );
   const vatAmount = Number((netBeforeVat * 0.2).toFixed(2));
   const totalPrice = Number((netBeforeVat + vatAmount).toFixed(2));
+  const depositAmount =
+    selectedTrailers.length * DEFAULT_DEPOSIT_PER_TRAILER;
 
   return {
     hireDays,
     subtotalHire: Number(subtotalHire.toFixed(2)),
     discountAmount: Number(discountAmount.toFixed(2)),
+    adminDiscountAdjustment: Number(safeAdminDiscount.toFixed(2)),
     addonsTotal: Number(addonsTotal.toFixed(2)),
     deliveryFeeTotal: Number(deliveryFeeTotal.toFixed(2)),
     vatAmount,
     totalPrice,
+    depositAmount,
     lineBreakdown,
     addonsBreakdown,
   };

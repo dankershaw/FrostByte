@@ -3,7 +3,12 @@
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { useFrostByte } from "@/context/FrostByteContext";
-import { Booking } from "@/types";
+import {
+  Booking,
+  LocationAccessOption,
+  SurfaceLevelOption,
+  SurfaceTypeOption,
+} from "@/types";
 import { BookingDetailModal } from "@/components/BookingDetailModal";
 import {
   CalendarPlus,
@@ -20,6 +25,9 @@ import {
   Eye,
   History,
   Calendar,
+  CreditCard,
+  ClipboardList,
+  AlertTriangle,
 } from "lucide-react";
 
 type TabType = "current" | "future" | "past" | "profile";
@@ -40,6 +48,38 @@ export default function CustomerPortalPage() {
     useState<Booking | null>(null);
   const [changeNote, setChangeNote] = useState("");
   const [profileSavedToast, setProfileSavedToast] = useState(false);
+  const [portalNotice, setPortalNotice] = useState<string | null>(null);
+
+  // Deposit Payment Modal State
+  const [depositModalBooking, setDepositModalBooking] =
+    useState<Booking | null>(null);
+  const [cardHolderName, setCardHolderName] = useState("");
+  const [cardNumber, setCardNumber] = useState("4242 •••• •••• 4242");
+  const [cardExpiry, setCardExpiry] = useState("12/28");
+  const [cardCvc, setCardCvc] = useState("424");
+
+  // Delivery Questionnaire Modal State
+  const [questionnaireModalBooking, setQuestionnaireModalBooking] =
+    useState<Booking | null>(null);
+  const [qStreet1, setQStreet1] = useState("");
+  const [qStreet2, setQStreet2] = useState("");
+  const [qCity, setQCity] = useState("");
+  const [qCounty, setQCounty] = useState("");
+  const [qPostCode, setQPostCode] = useState("");
+  const [qContactFirst, setQContactFirst] = useState("");
+  const [qContactLast, setQContactLast] = useState("");
+  const [qContactPhone, setQContactPhone] = useState("");
+  const [qContactEmail, setQContactEmail] = useState("");
+  const [qDropOffWindow, setQDropOffWindow] = useState("08:00 - 12:00");
+  const [qPickUpWindow, setQPickUpWindow] = useState("09:00 - 13:00");
+  const [qAccess, setQAccess] = useState<LocationAccessOption>("Easy");
+  const [qSurfaceType, setQSurfaceType] =
+    useState<SurfaceTypeOption>("Hard Standing");
+  const [qSurfaceLevel, setQSurfaceLevel] =
+    useState<SurfaceLevelOption>("Flat");
+  const [qUnevenAck, setQUnevenAck] = useState(true);
+  const [qAssistance, setQAssistance] = useState<"Yes" | "No">("Yes");
+  const [qComments, setQComments] = useState("");
 
   // If no user is currently selected or logged in, default to the primary demo customer or allow switching
   const customerList = useMemo(
@@ -168,8 +208,109 @@ export default function CustomerPortalPage() {
     setTimeout(() => setProfileSavedToast(false), 3000);
   };
 
+  const openDepositModal = (bk: Booking) => {
+    setDepositModalBooking(bk);
+    setCardHolderName(`${bk.customerFirstName} ${bk.customerLastName}`.trim());
+  };
+
+  const handlePayDeposit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!depositModalBooking) return;
+    const nowIso = new Date().toISOString();
+    const bothDone = Boolean(depositModalBooking.questionnaireCompleted);
+    await saveBooking({
+      ...depositModalBooking,
+      depositPaid: true,
+      depositPaidAt: nowIso,
+      depositPaymentMethod: "Card (Simulated)",
+      status:
+        depositModalBooking.status === "Awaiting Deposit & Info" && bothDone
+          ? "Pending Approval"
+          : depositModalBooking.status,
+    });
+    setPortalNotice(
+      bothDone
+        ? `Deposit paid & delivery questionnaire complete! Booking ${depositModalBooking.bookingReference} is now Pending Approval.`
+        : `Deposit paid for ${depositModalBooking.bookingReference}! Please complete the delivery questionnaire next.`
+    );
+    setDepositModalBooking(null);
+    setTimeout(() => setPortalNotice(null), 6000);
+  };
+
+  const openQuestionnaireModal = (bk: Booking) => {
+    setQuestionnaireModalBooking(bk);
+    const isPendingPlaceholder =
+      bk.deliveryAddress.street1 === "Pending customer questionnaire";
+    setQStreet1(isPendingPlaceholder ? "" : bk.deliveryAddress.street1 || "");
+    setQStreet2(bk.deliveryAddress.street2 || "");
+    setQCity(bk.deliveryAddress.city || "");
+    setQCounty(bk.deliveryAddress.county || "");
+    setQPostCode(
+      bk.deliveryAddress.postCode === "TBD"
+        ? ""
+        : bk.deliveryAddress.postCode || ""
+    );
+    setQContactFirst(bk.deliveryContactFirstName || bk.customerFirstName);
+    setQContactLast(bk.deliveryContactLastName || bk.customerLastName);
+    setQContactPhone(bk.deliveryContactPhone || bk.customerPhone);
+    setQContactEmail(bk.deliveryContactEmail || bk.customerEmail);
+    setQDropOffWindow(bk.preferredDropOffWindow || "08:00 - 12:00");
+    setQPickUpWindow(bk.preferredPickUpWindow || "09:00 - 13:00");
+    setQAccess(bk.locationAccess || "Easy");
+    setQSurfaceType(bk.surfaceType || "Hard Standing");
+    setQSurfaceLevel(bk.surfaceLevel || "Flat");
+    setQUnevenAck(bk.unevenSurfaceAcknowledged ?? true);
+    setQAssistance(bk.assistanceAvailable || "Yes");
+    setQComments(bk.additionalComments || "");
+  };
+
+  const handleSubmitQuestionnaire = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!questionnaireModalBooking) return;
+    const nowIso = new Date().toISOString();
+    const bothDone = Boolean(questionnaireModalBooking.depositPaid);
+    await saveBooking({
+      ...questionnaireModalBooking,
+      deliveryAddress: {
+        street1: qStreet1.trim(),
+        street2: qStreet2.trim() || undefined,
+        city: qCity.trim(),
+        county: qCounty.trim(),
+        postCode: qPostCode.trim().toUpperCase(),
+      },
+      deliveryContactFirstName: qContactFirst.trim(),
+      deliveryContactLastName: qContactLast.trim(),
+      deliveryContactPhone: qContactPhone.trim(),
+      deliveryContactEmail: qContactEmail.trim() || undefined,
+      preferredDropOffWindow: qDropOffWindow,
+      preferredPickUpWindow: qPickUpWindow,
+      locationAccess: qAccess,
+      surfaceType: qSurfaceType,
+      surfaceLevel: qSurfaceLevel,
+      unevenSurfaceAcknowledged: qUnevenAck,
+      assistanceAvailable: qAssistance,
+      additionalComments: qComments.trim() || undefined,
+      questionnaireCompleted: true,
+      questionnaireCompletedAt: nowIso,
+      status:
+        questionnaireModalBooking.status === "Awaiting Deposit & Info" &&
+        bothDone
+          ? "Pending Approval"
+          : questionnaireModalBooking.status,
+    });
+    setPortalNotice(
+      bothDone
+        ? `Delivery questionnaire submitted & deposit paid! Booking ${questionnaireModalBooking.bookingReference} is now Pending Approval.`
+        : `Delivery questionnaire saved for ${questionnaireModalBooking.bookingReference}! Please pay your deposit to submit for approval.`
+    );
+    setQuestionnaireModalBooking(null);
+    setTimeout(() => setPortalNotice(null), 6000);
+  };
+
   const getStatusBadgeStyle = (status: Booking["status"]) => {
     switch (status) {
+      case "Awaiting Deposit & Info":
+        return "bg-orange-100 text-orange-950 border-orange-300";
       case "Pending Approval":
         return "bg-amber-100 text-amber-900 border-amber-300";
       case "Confirmed":
@@ -190,6 +331,19 @@ export default function CustomerPortalPage() {
     }
   };
 
+  const awaitingActionBookings = useMemo(
+    () =>
+      myBookings.filter(
+        (b) =>
+          b.status === "Awaiting Deposit & Info" ||
+          (b.status !== "Cancelled" &&
+            b.status !== "Completed" &&
+            b.createdByAdmin &&
+            (!b.depositPaid || !b.questionnaireCompleted))
+      ),
+    [myBookings]
+  );
+
   const displayedList =
     activeTab === "current"
       ? categorizedBookings.current
@@ -199,6 +353,40 @@ export default function CustomerPortalPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      {portalNotice && (
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-2.5 shadow-xs">
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+          <span>{portalNotice}</span>
+        </div>
+      )}
+
+      {awaitingActionBookings.length > 0 && (
+        <div className="p-4 rounded-2xl bg-orange-50 border border-orange-300 text-orange-950 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-orange-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-bold">
+                You have {awaitingActionBookings.length} unconfirmed booking(s)
+                awaiting deposit &amp; delivery details
+              </p>
+              <p className="text-xs text-orange-800">
+                Please pay the deposit and complete the delivery questionnaire
+                so our team can approve your booking and allocate a driver.
+              </p>
+            </div>
+          </div>
+          {activeTab !== "future" && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("future")}
+              className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition"
+            >
+              View Pending Booking(s) →
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Customer Header Banner */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
@@ -657,6 +845,117 @@ export default function CustomerPortalPage() {
                   </div>
                 </div>
 
+                {bk.status === "Awaiting Deposit & Info" && (
+                  <div className="rounded-xl border border-orange-200 bg-orange-50/70 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-orange-950">
+                          Action Required to Confirm Booking
+                        </h4>
+                        <p className="text-xs text-orange-800">
+                          Complete both steps below to submit your booking for
+                          admin approval &amp; driver allocation.
+                        </p>
+                      </div>
+                      <span className="text-xs font-bold text-orange-950 bg-orange-200/70 px-2.5 py-1 rounded-lg">
+                        Deposit Due: £{(bk.depositAmount ?? 100).toFixed(2)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div
+                        className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
+                          bk.depositPaid
+                            ? "bg-emerald-50 border-emerald-200"
+                            : "bg-white border-orange-200"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <CreditCard
+                            className={`w-4 h-4 ${
+                              bk.depositPaid
+                                ? "text-emerald-600"
+                                : "text-orange-600"
+                            }`}
+                          />
+                          <div>
+                            <p className="text-xs font-bold text-slate-900">
+                              1. Pay Booking Deposit
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {bk.depositPaid
+                                ? `Paid (£${(bk.depositAmount ?? 100).toFixed(
+                                    2
+                                  )})`
+                                : `£${(bk.depositAmount ?? 100).toFixed(
+                                    2
+                                  )} required`}
+                            </p>
+                          </div>
+                        </div>
+                        {bk.depositPaid ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
+                            <CheckCircle2 className="w-4 h-4" /> Paid
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openDepositModal(bk)}
+                            className="px-3 py-1.5 rounded-lg bg-[#12458D] hover:bg-[#0e3670] text-white text-xs font-bold transition"
+                          >
+                            Pay Deposit
+                          </button>
+                        )}
+                      </div>
+
+                      <div
+                        className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
+                          bk.questionnaireCompleted
+                            ? "bg-emerald-50 border-emerald-200"
+                            : "bg-white border-orange-200"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <ClipboardList
+                            className={`w-4 h-4 ${
+                              bk.questionnaireCompleted
+                                ? "text-emerald-600"
+                                : "text-orange-600"
+                            }`}
+                          />
+                          <div>
+                            <p className="text-xs font-bold text-slate-900">
+                              2. Delivery Questionnaire
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {bk.questionnaireCompleted
+                                ? "Site & delivery info submitted"
+                                : "Address, access & surface info"}
+                            </p>
+                          </div>
+                        </div>
+                        {bk.questionnaireCompleted ? (
+                          <button
+                            type="button"
+                            onClick={() => openQuestionnaireModal(bk)}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline"
+                          >
+                            <CheckCircle2 className="w-4 h-4" /> Edit
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openQuestionnaireModal(bk)}
+                            className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition"
+                          >
+                            Complete Form
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {bk.customerChangeRequestNote && (
                   <div className="p-2.5 rounded-xl bg-purple-50 border border-purple-200 text-xs text-purple-900">
                     <strong>Customer Note / Request:</strong>{" "}
@@ -750,6 +1049,415 @@ export default function CustomerPortalPage() {
                 className="px-4 py-2 rounded-xl bg-[#12458D] text-white text-xs font-bold"
               >
                 Send Request to Admin
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Simulated Deposit Payment Modal */}
+      {depositModalBooking && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+          <form
+            onSubmit={handlePayDeposit}
+            className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 bg-sky-100 px-2 py-0.5 rounded">
+                  Simulated Card Checkout
+                </span>
+                <h3 className="text-base font-bold text-slate-900 mt-1">
+                  Pay Deposit for {depositModalBooking.bookingReference}
+                </h3>
+              </div>
+              <span className="text-xl font-extrabold text-[#12458D]">
+                £{(depositModalBooking.depositAmount ?? 100).toFixed(2)}
+              </span>
+            </div>
+
+            <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs text-slate-600 space-y-1">
+              <div className="flex justify-between">
+                <span>Total Booking Quote (inc. VAT)</span>
+                <span className="font-semibold text-slate-900">
+                  £{depositModalBooking.totalPrice.toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Remaining Balance (due prior to delivery)</span>
+                <span className="font-semibold text-slate-900">
+                  £
+                  {Math.max(
+                    0,
+                    depositModalBooking.totalPrice -
+                      (depositModalBooking.depositAmount ?? 100)
+                  ).toFixed(2)}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Cardholder Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={cardHolderName}
+                  onChange={(e) => setCardHolderName(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Card Number (Test Mode)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={cardNumber}
+                  onChange={(e) => setCardNumber(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Expiry
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={cardExpiry}
+                    onChange={(e) => setCardExpiry(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    CVC
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={cardCvc}
+                    onChange={(e) => setCardCvc(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDepositModalBooking(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                Pay £{(depositModalBooking.depositAmount ?? 100).toFixed(2)}{" "}
+                Deposit
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Delivery Questionnaire Modal */}
+      {questionnaireModalBooking && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+          <form
+            onSubmit={handleSubmitQuestionnaire}
+            className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-2xl border border-slate-200"
+          >
+            <div className="border-b border-slate-100 pb-3">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-orange-800 bg-orange-100 px-2 py-0.5 rounded">
+                Delivery &amp; Site Assessment Questionnaire
+              </span>
+              <h3 className="text-lg font-bold text-slate-900 mt-1">
+                {questionnaireModalBooking.bookingReference} —{" "}
+                {questionnaireModalBooking.eventName || "Trailer Delivery"}
+              </h3>
+              <p className="text-xs text-slate-500">
+                Provide your delivery address, on-site contact, and ground
+                conditions so our driver can safely position your trailer.
+              </p>
+            </div>
+
+            {/* Delivery Address */}
+            <div className="space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                1. Delivery Address &amp; Time Windows
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Street Address Line 1 *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={qStreet1}
+                    onChange={(e) => setQStreet1(e.target.value)}
+                    placeholder="e.g. Manor Farm Courtyard"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Street Address Line 2
+                  </label>
+                  <input
+                    type="text"
+                    value={qStreet2}
+                    onChange={(e) => setQStreet2(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    City / Town *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={qCity}
+                    onChange={(e) => setQCity(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    County *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={qCounty}
+                    onChange={(e) => setQCounty(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Post Code *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={qPostCode}
+                    onChange={(e) => setQPostCode(e.target.value)}
+                    placeholder="e.g. GL54 1AA"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm uppercase text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Preferred Drop-Off Window
+                  </label>
+                  <select
+                    value={qDropOffWindow}
+                    onChange={(e) => setQDropOffWindow(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  >
+                    <option value="08:00 - 12:00">08:00 - 12:00</option>
+                    <option value="12:00 - 16:00">12:00 - 16:00</option>
+                    <option value="16:00 - 19:00">16:00 - 19:00</option>
+                    <option value="Flexible">Flexible</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Preferred Pick-Up Window
+                  </label>
+                  <select
+                    value={qPickUpWindow}
+                    onChange={(e) => setQPickUpWindow(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  >
+                    <option value="09:00 - 13:00">09:00 - 13:00</option>
+                    <option value="13:00 - 17:00">13:00 - 17:00</option>
+                    <option value="Flexible">Flexible</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* On-Site Contact */}
+            <div className="space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                2. On-Site Delivery Contact
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    First Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={qContactFirst}
+                    onChange={(e) => setQContactFirst(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Last Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={qContactLast}
+                    onChange={(e) => setQContactLast(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Mobile Phone *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={qContactPhone}
+                    onChange={(e) => setQContactPhone(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Email (Optional)
+                  </label>
+                  <input
+                    type="email"
+                    value={qContactEmail}
+                    onChange={(e) => setQContactEmail(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Site & Location Assessment */}
+            <div className="space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                3. Site &amp; Location Assessment
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Location Access
+                  </label>
+                  <select
+                    value={qAccess}
+                    onChange={(e) =>
+                      setQAccess(e.target.value as LocationAccessOption)
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  >
+                    <option value="Easy">Easy</option>
+                    <option value="Not so Easy">Not so Easy</option>
+                    <option value="Secured">Secured</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Surface Type
+                  </label>
+                  <select
+                    value={qSurfaceType}
+                    onChange={(e) =>
+                      setQSurfaceType(e.target.value as SurfaceTypeOption)
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  >
+                    <option value="Hard Standing">Hard Standing</option>
+                    <option value="Gravel">Gravel</option>
+                    <option value="Field">Field</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Surface Level
+                  </label>
+                  <select
+                    value={qSurfaceLevel}
+                    onChange={(e) =>
+                      setQSurfaceLevel(e.target.value as SurfaceLevelOption)
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  >
+                    <option value="Flat">Flat</option>
+                    <option value="Slightly Sloped">Slightly Sloped</option>
+                    <option value="Hill">Hill</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label className="flex items-center gap-2 text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={qUnevenAck}
+                    onChange={(e) => setQUnevenAck(e.target.checked)}
+                    className="rounded text-[#12458D]"
+                  />
+                  I acknowledge trailers require a firm, reasonably level
+                  surface for safe operation.
+                </label>
+
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-semibold text-slate-700">
+                    On-site assistance?
+                  </span>
+                  <select
+                    value={qAssistance}
+                    onChange={(e) =>
+                      setQAssistance(e.target.value as "Yes" | "No")
+                    }
+                    className="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-900"
+                  >
+                    <option value="Yes">Yes</option>
+                    <option value="No">No</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Additional Site / Gate / Power Notes
+                </label>
+                <textarea
+                  rows={2}
+                  value={qComments}
+                  onChange={(e) => setQComments(e.target.value)}
+                  placeholder="Gate codes, narrow lanes, distance to 13A/16A power..."
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setQuestionnaireModalBooking(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-[#12458D] hover:bg-[#0e3670] text-white text-xs font-bold"
+              >
+                Save Delivery Questionnaire
               </button>
             </div>
           </form>

@@ -39,6 +39,7 @@ export default function LoginPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [inviteMessage, setInviteMessage] = useState<string | null>(null);
 
   const routeByRole = (roleOrUser: string | { isAdmin?: boolean; isDriver?: boolean; role?: string; email?: string }) => {
     if (typeof roleOrUser === "string") {
@@ -51,6 +52,29 @@ export default function LoginPage() {
     else if (hasDriverAccess(roleOrUser as never)) router.push("/driver");
     else router.push("/portal");
   };
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const inviteToken = params.get("invite");
+    if (!inviteToken) return;
+
+    const matchedUser = users.find((u) => u.inviteToken === inviteToken);
+    if (matchedUser) {
+      setInviteMessage(
+        `Welcome ${matchedUser.firstName}! Signing you into your FrostByte customer portal...`
+      );
+      switchPreviewUser(matchedUser);
+      const timer = setTimeout(() => {
+        router.push("/portal");
+      }, 600);
+      return () => clearTimeout(timer);
+    } else {
+      setError(
+        "Invite link not recognized or expired. Please sign in or contact FrostByte."
+      );
+    }
+  }, [users, switchPreviewUser, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -221,6 +245,13 @@ export default function LoginPage() {
               Customer Registration
             </button>
           </div>
+
+          {inviteMessage && (
+            <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-start gap-2.5">
+              <UserCheck className="w-4 h-4 shrink-0 mt-0.5" />
+              <div>{inviteMessage}</div>
+            </div>
+          )}
 
           {error && (
             <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2.5">

@@ -412,6 +412,19 @@ export function BookingDetailModal({
                     <span>-£{booking.discountAmount.toFixed(2)}</span>
                   </div>
                 )}
+                {(booking.adminDiscountAdjustment ?? 0) > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-medium">
+                    <span>
+                      Admin Phone Adjustment
+                      {booking.priceOverrideNote
+                        ? ` (${booking.priceOverrideNote})`
+                        : ""}
+                    </span>
+                    <span>
+                      -£{(booking.adminDiscountAdjustment ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                )}
                 {booking.selectedAddons.map((ad) => (
                   <div
                     key={ad.addonId}
@@ -435,6 +448,40 @@ export function BookingDetailModal({
                     £{booking.totalPrice.toFixed(2)}
                   </span>
                 </div>
+                {booking.depositAmount !== undefined && (
+                  <div className="flex justify-between items-center pt-1.5 border-t border-slate-200">
+                    <span className="text-slate-600 font-semibold">
+                      Deposit (£{booking.depositAmount.toFixed(2)})
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded font-bold text-[11px] ${
+                        booking.depositPaid
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-red-100 text-red-800"
+                      }`}
+                    >
+                      {booking.depositPaid
+                        ? `Paid (${booking.depositPaymentMethod || "Card"})`
+                        : "Unpaid"}
+                    </span>
+                  </div>
+                )}
+                {booking.createdByAdmin && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-600 font-semibold">
+                      Delivery Questionnaire
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded font-bold text-[11px] ${
+                        booking.questionnaireCompleted
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {booking.questionnaireCompleted ? "Completed" : "Pending"}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           </div>
