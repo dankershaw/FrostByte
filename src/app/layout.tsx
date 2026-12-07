@@ -17,9 +17,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FrostByte • CoolHire Refrigerated Trailer Management & Customer Panel",
+  title: "FrostByte • CoolHire Refrigerated Trailer Booking & Fleet Admin",
   description:
-    "Online refrigerated & freezer trailer booking wizard, customer management portal, admin fleet & Gantt scheduling suite, and mobile driver POD signature & photo interface.",
+    "Online refrigerated & freezer trailer booking wizard and admin fleet & Gantt scheduling suite.",
 };
 
 export default function RootLayout({

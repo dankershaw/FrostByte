@@ -455,21 +455,12 @@ export default function AdminDashboardPage() {
             Driver Management.
           </p>
           <div className="flex items-center justify-center gap-3 pt-2">
-            {hasDriverAccess(currentUser) ? (
-              <Link
-                href="/driver"
-                className="px-4 py-2 rounded-lg bg-[#12458D] text-white text-sm font-semibold hover:bg-[#0e3670] transition"
-              >
-                Go to Driver Interface
-              </Link>
-            ) : (
-              <Link
-                href="/portal"
-                className="px-4 py-2 rounded-lg bg-[#12458D] text-white text-sm font-semibold hover:bg-[#0e3670] transition"
-              >
-                Go to Customer Portal
-              </Link>
-            )}
+            <Link
+              href="/book"
+              className="px-4 py-2 rounded-lg bg-[#12458D] text-white text-sm font-semibold hover:bg-[#0e3670] transition"
+            >
+              Go to Booking Page
+            </Link>
             <Link
               href="/login"
               className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition"
@@ -698,37 +689,15 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Bottom Portal Jump & Admin Profile */}
+        {/* Bottom Public Site Link & Admin Profile */}
         <div className="p-3 border-t border-slate-800 space-y-2 bg-slate-900/50">
-          <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            External Portals
-          </p>
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() =>
-                handleSwitchPortal("customer-cotswold-events", "/portal")
-              }
-              className="flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition"
-            >
-              Customer UI
-              <ExternalLink className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (hasDriverAccess(currentUser)) {
-                  router.push("/driver");
-                } else {
-                  handleSwitchPortal("driver-marcus-vance", "/driver");
-                }
-              }}
-              className="flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition"
-            >
-              Driver App
-              <ExternalLink className="w-3 h-3" />
-            </button>
-          </div>
+          <Link
+            href="/book"
+            className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition"
+          >
+            Public Booking Page
+            <ExternalLink className="w-3 h-3" />
+          </Link>
 
           <div className="pt-2 border-t border-slate-800 flex items-center justify-between px-1">
             <div className="truncate">

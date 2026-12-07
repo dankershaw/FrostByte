@@ -649,10 +649,10 @@ export default function BookingPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => router.push("/portal")}
+                  onClick={() => router.push("/")}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#12458D] text-white text-xs font-semibold hover:bg-[#0e3670] transition shadow-sm"
                 >
-                  View in Customer Portal
+                  Back to Home
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>

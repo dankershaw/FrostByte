@@ -135,9 +135,9 @@ export function AdminStaffManager({
               Admin &amp; Driver Management ({staffUsers.length})
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Grant access to the <strong>Admin Panel</strong> and/or{" "}
-              <strong>Driver Panel</strong>. Admins can also be Drivers to
-              appear in dispatch allocation dropdowns and use the Driver App.
+              Grant access to the <strong>Admin Panel</strong> and/or mark staff
+              as <strong>Drivers</strong> so they appear in dispatch allocation
+              dropdowns.
             </p>
           </div>
         </div>
@@ -411,10 +411,10 @@ export function AdminStaffManager({
                   />
                   <div>
                     <span className="block text-xs font-bold text-slate-900">
-                      Driver Panel Access
+                      Driver Allocation
                     </span>
                     <span className="block text-[11px] text-slate-500">
-                      Selectable for deliveries &amp; Driver App
+                      Selectable for delivery &amp; collection dispatch
                     </span>
                   </div>
                 </label>

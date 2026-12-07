@@ -3,15 +3,13 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFrostByte } from "@/context/FrostByteContext";
-import { hasAdminAccess, hasDriverAccess } from "@/lib/roles";
+import { hasAdminAccess } from "@/lib/roles";
 import {
   Snowflake,
   ShieldCheck,
   UserPlus,
   LogIn,
-  Truck,
   LayoutDashboard,
-  UserCheck,
   AlertCircle,
 } from "lucide-react";
 
@@ -44,13 +42,11 @@ export default function LoginPage() {
   const routeByRole = (roleOrUser: string | { isAdmin?: boolean; isDriver?: boolean; role?: string; email?: string }) => {
     if (typeof roleOrUser === "string") {
       if (roleOrUser === "admin") router.push("/admin");
-      else if (roleOrUser === "driver") router.push("/driver");
-      else router.push("/portal");
+      else router.push("/book");
       return;
     }
     if (hasAdminAccess(roleOrUser as never)) router.push("/admin");
-    else if (hasDriverAccess(roleOrUser as never)) router.push("/driver");
-    else router.push("/portal");
+    else router.push("/book");
   };
 
   React.useEffect(() => {
@@ -62,11 +58,11 @@ export default function LoginPage() {
     const matchedUser = users.find((u) => u.inviteToken === inviteToken);
     if (matchedUser) {
       setInviteMessage(
-        `Welcome ${matchedUser.firstName}! Signing you into your FrostByte customer portal...`
+        `Welcome ${matchedUser.firstName}! Signing you into FrostByte...`
       );
       switchPreviewUser(matchedUser);
       const timer = setTimeout(() => {
-        router.push("/portal");
+        router.push("/book");
       }, 600);
       return () => clearTimeout(timer);
     } else {
@@ -152,18 +148,17 @@ export default function LoginPage() {
               </span>
             </div>
             <h1 className="text-2xl font-bold leading-snug">
-              Refrigerated Trailer Management & Customer Portal
+              Refrigerated Trailer Booking &amp; Fleet Admin
             </h1>
             <p className="text-sky-100 text-sm leading-relaxed">
-              Sign in with your Firebase account or create a customer profile to
-              book trailers, track deliveries, and view digital Proof of
-              Delivery certificates.
+              Sign in with your Firebase account or create a profile to book
+              refrigerated trailers online.
             </p>
           </div>
 
           <div className="space-y-3 pt-8 border-t border-white/15 mt-8">
             <p className="text-xs font-semibold uppercase tracking-wider text-sky-200">
-              One-Click Portal Access
+              One-Click Admin Access
             </p>
             <div className="space-y-2">
               <button
@@ -177,34 +172,6 @@ export default function LoginPage() {
                 </span>
                 <span className="px-2 py-0.5 rounded bg-sky-400 text-slate-950 font-bold text-[10px]">
                   ADMIN
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickDemoLogin("customer-cotswold-events")}
-                className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-left transition text-xs"
-              >
-                <span className="flex items-center gap-2 font-semibold">
-                  <UserCheck className="w-4 h-4 text-sky-300" />
-                  Eleanor Pemberton (Cotswold Feast)
-                </span>
-                <span className="px-2 py-0.5 rounded bg-white/20 text-white font-bold text-[10px]">
-                  CUSTOMER
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickDemoLogin("driver-marcus-vance")}
-                className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-left transition text-xs"
-              >
-                <span className="flex items-center gap-2 font-semibold">
-                  <Truck className="w-4 h-4 text-sky-300" />
-                  Marcus Vance (Fleet Driver)
-                </span>
-                <span className="px-2 py-0.5 rounded bg-emerald-400 text-slate-950 font-bold text-[10px]">
-                  DRIVER
                 </span>
               </button>
             </div>
@@ -248,7 +215,7 @@ export default function LoginPage() {
 
           {inviteMessage && (
             <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-start gap-2.5">
-              <UserCheck className="w-4 h-4 shrink-0 mt-0.5" />
+              <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
               <div>{inviteMessage}</div>
             </div>
           )}

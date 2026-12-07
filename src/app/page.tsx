@@ -6,30 +6,27 @@ import { useRouter } from "next/navigation";
 import { useFrostByte } from "@/context/FrostByteContext";
 import {
   CalendarPlus,
-  UserCheck,
   LayoutDashboard,
-  Truck,
   ThermometerSnowflake,
-  CheckCircle2,
   ShieldCheck,
   ArrowRight,
   Boxes,
-  FileSignature,
+  Calendar,
 } from "lucide-react";
 
 export default function HomePage() {
   const router = useRouter();
-  const { categories, units, bookings, users, switchPreviewUser } =
+  const { categories, units, users, switchPreviewUser } =
     useFrostByte();
 
   const availableUnitsCount = units.filter(
     (u) => u.status === "Available"
   ).length;
 
-  const launchPortalAs = (uid: string, path: string) => {
-    const found = users.find((u) => u.uid === uid);
+  const launchAdmin = () => {
+    const found = users.find((u) => u.uid === "admin-dan-kershaw");
     if (found) switchPreviewUser(found);
-    router.push(path);
+    router.push("/admin");
   };
 
   return (
@@ -44,15 +41,13 @@ export default function HomePage() {
             </div>
 
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-              Commercial Chiller & Freezer Trailer Hire, Fleet Control & Driver
-              Dispatch.
+              Commercial Chiller &amp; Freezer Trailer Hire &amp; Fleet Control.
             </h1>
 
             <p className="text-sky-100 text-base sm:text-lg max-w-2xl leading-relaxed">
               Book refrigerated trailers online with instant physical unit
-              auto-allocation, manage past, current, and future hires in the
-              Customer Panel, control stock & schedules in the Admin Suite, and
-              capture on-site signatures and photos in the Driver Interface.
+              auto-allocation and live date pricing, and manage stock,
+              bookings, and schedules in the Admin Suite.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -64,21 +59,21 @@ export default function HomePage() {
                 Book a Refrigerated Trailer Online
               </Link>
               <Link
-                href="/portal"
+                href="/admin"
                 className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-sm transition"
               >
-                <UserCheck className="w-4 h-4" />
-                Customer Portal
+                <LayoutDashboard className="w-4 h-4" />
+                Admin Suite
               </Link>
             </div>
           </div>
 
-          {/* 3-Portal Interactive Launchpad */}
+          {/* Core Interfaces Launchpad */}
           <div className="lg:col-span-5 space-y-3">
             <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-5 space-y-3.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-sky-200">
-                  Dedicated Role Interfaces
+                  Quick Access
                 </span>
                 <span className="text-xs font-semibold text-emerald-300 flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-emerald-400" />
@@ -86,66 +81,42 @@ export default function HomePage() {
                 </span>
               </div>
 
-              {/* 1. Customer Interface Card */}
-              <button
-                type="button"
-                onClick={() =>
-                  launchPortalAs("customer-cotswold-events", "/portal")
-                }
+              {/* 1. Online Booking Card */}
+              <Link
+                href="/book"
                 className="w-full text-left p-4 rounded-xl bg-white text-slate-900 hover:bg-sky-50 transition shadow-sm flex items-start justify-between gap-3 group"
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <UserCheck className="w-4 h-4 text-[#12458D]" />
+                    <CalendarPlus className="w-4 h-4 text-[#12458D]" />
                     <span className="font-extrabold text-sm">
-                      1. Customer Interface (/portal & /book)
+                      1. Online Trailer Booking (/book)
                     </span>
                   </div>
                   <p className="text-xs text-slate-600">
-                    View Past, Current & Future bookings, download signed PODs,
-                    and book trailers with live date pricing.
+                    Check live availability, calculate night-based pricing, and
+                    submit trailer hire bookings with instant unit allocation.
                   </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#12458D] shrink-0 mt-1" />
-              </button>
+              </Link>
 
               {/* 2. Admin Interface Card */}
               <button
                 type="button"
-                onClick={() => launchPortalAs("admin-dan-kershaw", "/admin")}
+                onClick={launchAdmin}
                 className="w-full text-left p-4 rounded-xl bg-white text-slate-900 hover:bg-sky-50 transition shadow-sm flex items-start justify-between gap-3 group"
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <LayoutDashboard className="w-4 h-4 text-[#12458D]" />
                     <span className="font-extrabold text-sm">
-                      2. Administrator Interface (/admin)
+                      2. Administrator Suite (/admin)
                     </span>
                   </div>
                   <p className="text-xs text-slate-600">
-                    Manage customers & stock, view Gantt resource timeline &
-                    calendar, block-book units, and allocate drivers.
-                  </p>
-                </div>
-                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#12458D] shrink-0 mt-1" />
-              </button>
-
-              {/* 3. Driver Interface Card */}
-              <button
-                type="button"
-                onClick={() => launchPortalAs("driver-marcus-vance", "/driver")}
-                className="w-full text-left p-4 rounded-xl bg-white text-slate-900 hover:bg-sky-50 transition shadow-sm flex items-start justify-between gap-3 group"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Truck className="w-4 h-4 text-emerald-600" />
-                    <span className="font-extrabold text-sm">
-                      3. Mobile Driver Interface (/driver)
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600">
-                    View allocated deliveries & collections, navigate to drop-off,
-                    capture customer signatures, and upload site photos.
+                    Manage fleet stock &amp; bookings, view the Gantt resource
+                    timeline &amp; calendar, and configure pricing &amp; coverage.
                   </p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#12458D] shrink-0 mt-1" />
@@ -277,26 +248,25 @@ export default function HomePage() {
               <ShieldCheck className="w-5 h-5" />
             </div>
             <h3 className="text-sm font-bold text-slate-900">
-              Admin Approval & Gantt Scheduling
+              Admin Approval &amp; Gantt Scheduling
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Administrators inspect all 24 CoolHire booking fields, view the
-              Gantt resource timeline, create manual maintenance block-outs, and
-              dispatch drivers for Delivery and Collection.
+              Administrators inspect all booking fields, view the Gantt resource
+              timeline, create manual maintenance block-outs, and manage fleet
+              availability.
             </p>
           </div>
 
           <div className="space-y-2">
             <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#12458D] flex items-center justify-center">
-              <FileSignature className="w-5 h-5" />
+              <Calendar className="w-5 h-5" />
             </div>
             <h3 className="text-sm font-bold text-slate-900">
-              Digital Signatures & Photo PODs in Firestore
+              Live Pricing &amp; Firestore Sync
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Drivers complete a commissioning checklist, capture touch-screen
-              customer signatures, and upload compressed delivery & collection
-              photos stored directly in Firestore.
+              Night-based trailer pricing, weekend and weekly tiers, delivery
+              postcodes, and booking records are synced directly in Firestore.
             </p>
           </div>
         </div>

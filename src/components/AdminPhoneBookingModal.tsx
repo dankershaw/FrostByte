@@ -406,7 +406,7 @@ export function AdminPhoneBookingModal({
   const inviteUrl = createdCustomer?.inviteToken
     ? `${origin}/login?invite=${createdCustomer.inviteToken}`
     : `${origin}/login`;
-  const portalUrl = `${origin}/portal`;
+  const portalUrl = `${origin}/book`;
 
   const copyToClipboard = (text: string, type: "invite" | "portal") => {
     navigator.clipboard.writeText(text);
@@ -1111,18 +1111,6 @@ export function AdminPhoneBookingModal({
                       Copy
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      switchPreviewUser(createdCustomer);
-                      resetAndClose();
-                      router.push("/portal");
-                    }}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#12458D] hover:bg-[#0e3670] text-white text-xs font-bold transition"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    Preview Customer Portal as {createdCustomer.firstName}
-                  </button>
                 </div>
 
                 {/* Email 2: Unconfirmed Booking Email */}
