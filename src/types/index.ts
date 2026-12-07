@@ -57,6 +57,26 @@ export interface TrailerCategory {
 
 export type TrailerUnitStatus = "Available" | "On Hire" | "Maintenance" | "Retired";
 
+export type UnitChillType = "Drinks" | "Food" | "Frozen";
+
+export type UnitDoorLocation = "Rear" | "Side (Left)" | "Side (Right)";
+
+export type UnitDoorSwing = "Left" | "Right";
+
+export interface UnitCustomAttribute {
+  id: string;
+  label: string;
+  value: string;
+}
+
+export interface UnitImage {
+  id: string;
+  dataUrl: string;
+  caption?: string;
+  isPrimary: boolean;
+  uploadedAt: string;
+}
+
 export interface TrailerUnit {
   id: string;
   unitCode: string; // e.g., "FB-101"
@@ -69,6 +89,18 @@ export interface TrailerUnit {
   currentTempSetting?: string;
   notes?: string;
   lastServicedDate: string;
+  // Unit-level specifications
+  length?: string; // Internal length, e.g. "2.4m"
+  width?: string; // Internal width, e.g. "1.45m"
+  height?: string; // Internal height, e.g. "1.9m"
+  shelvingAddon?: boolean;
+  shelvingNotes?: string;
+  powerCable?: string; // e.g. "16A C-Form (20m lead)"
+  chillTypes?: UnitChillType[];
+  doorLocation?: UnitDoorLocation;
+  doorOpensOn?: UnitDoorSwing;
+  customAttributes?: UnitCustomAttribute[];
+  images?: UnitImage[];
 }
 
 export interface TrailerBlockout {

@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useFrostByte } from "@/context/FrostByteContext";
 import {
   Booking,
@@ -10,9 +10,14 @@ import {
   TrailerBlockout,
   TrailerUnit,
   TrailerUnitStatus,
+  UnitChillType,
+  UnitCustomAttribute,
+  UnitDoorLocation,
+  UnitDoorSwing,
+  UnitImage,
   UserProfile,
 } from "@/types";
-import { datesOverlap } from "@/lib/availability";
+import { compressImageToDataUrl, datesOverlap } from "@/lib/availability";
 import { BookingDetailModal } from "@/components/BookingDetailModal";
 import {
   LayoutDashboard,
@@ -117,6 +122,16 @@ export default function AdminDashboardPage() {
     setTimelineStart(new Date(now - 2 * 86400000).toISOString().split("T")[0]);
     setBlockStart(new Date(now).toISOString().split("T")[0]);
     setBlockEnd(new Date(now + 2 * 86400000).toISOString().split("T")[0]);
+    const tabParam = new URLSearchParams(window.location.search).get("tab");
+    if (
+      tabParam === "fleet" ||
+      tabParam === "calendar" ||
+      tabParam === "bookings" ||
+      tabParam === "users" ||
+      tabParam === "categories"
+    ) {
+      setActiveTab(tabParam);
+    }
   }, []);
 
   // New Physical Unit Modal State
@@ -128,6 +143,29 @@ export default function AdminDashboardPage() {
   );
   const [newUnitReg, setNewUnitReg] = useState("FB26 CHL");
   const [newUnitSerial, setNewUnitSerial] = useState("CH-2026-501");
+  const [newUnitLength, setNewUnitLength] = useState("2.5m");
+  const [newUnitWidth, setNewUnitWidth] = useState("1.55m");
+  const [newUnitHeight, setNewUnitHeight] = useState("1.95m");
+  const [newUnitShelving, setNewUnitShelving] = useState(true);
+  const [newUnitShelvingNotes, setNewUnitShelvingNotes] = useState("");
+  const [newUnitPowerCable, setNewUnitPowerCable] = useState(
+    "13A UK Plug / 16A C-Form (20m lead)"
+  );
+  const [newUnitChillTypes, setNewUnitChillTypes] = useState<UnitChillType[]>([
+    "Drinks",
+    "Food",
+  ]);
+  const [newUnitDoorLocation, setNewUnitDoorLocation] =
+    useState<UnitDoorLocation>("Rear");
+  const [newUnitDoorOpensOn, setNewUnitDoorOpensOn] =
+    useState<UnitDoorSwing>("Right");
+  const [newUnitCustomAttrs, setNewUnitCustomAttrs] = useState<
+    UnitCustomAttribute[]
+  >([]);
+  const [newAttrLabel, setNewAttrLabel] = useState("");
+  const [newAttrValue, setNewAttrValue] = useState("");
+  const [newUnitImages, setNewUnitImages] = useState<UnitImage[]>([]);
+  const [unitToDelete, setUnitToDelete] = useState<TrailerUnit | null>(null);
 
   // New Customer / Driver Modal State
   const [showAddUserModal, setShowAddUserModal] = useState(false);
@@ -315,9 +353,24 @@ export default function AdminDashboardPage() {
       status: "Available",
       currentTempSetting: "+3 / +5c – Food",
       lastServicedDate: new Date().toISOString().split("T")[0],
+      length: newUnitLength.trim() || undefined,
+      width: newUnitWidth.trim() || undefined,
+      height: newUnitHeight.trim() || undefined,
+      shelvingAddon: newUnitShelving,
+      shelvingNotes: newUnitShelvingNotes.trim() || undefined,
+      powerCable: newUnitPowerCable.trim() || undefined,
+      chillTypes: newUnitChillTypes,
+      doorLocation: newUnitDoorLocation,
+      doorOpensOn: newUnitDoorOpensOn,
+      customAttributes: newUnitCustomAttrs,
+      images: newUnitImages,
     };
     await saveUnit(unit);
     setShowAddUnitModal(false);
+    setNewUnitCustomAttrs([]);
+    setNewUnitImages([]);
+    setNewAttrLabel("");
+    setNewAttrValue("");
   };
 
   const handleCreateUser = async (e: React.FormEvent) => {
@@ -1302,75 +1355,141 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
 
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
-                      <th className="py-2.5 px-4 font-bold">Unit ID</th>
-                      <th className="py-2.5 px-4 font-bold">Category</th>
-                      <th className="py-2.5 px-4 font-bold">Fleet Name</th>
-                      <th className="py-2.5 px-4 font-bold">Serial Number</th>
-                      <th className="py-2.5 px-4 font-bold">Reg Plate</th>
-                      <th className="py-2.5 px-4 font-bold">Last Service</th>
-                      <th className="py-2.5 px-4 font-bold">Status</th>
-                      <th className="py-2.5 px-4 font-bold text-right">
-                        Remove
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {units.map((u) => (
-                      <tr key={u.id} className="hover:bg-slate-50">
-                        <td className="py-2.5 px-4 font-mono font-extrabold text-slate-900">
-                          #{u.unitCode}
-                        </td>
-                        <td className="py-2.5 px-4 font-semibold text-[#12458D]">
-                          {u.categoryName}
-                        </td>
-                        <td className="py-2.5 px-4 font-medium text-slate-900">
-                          {u.name}
-                        </td>
-                        <td className="py-2.5 px-4 font-mono text-slate-500">
-                          {u.serialNumber}
-                        </td>
-                        <td className="py-2.5 px-4">
-                          <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 font-mono font-bold text-slate-900">
-                            {u.registrationPlate}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4 text-slate-500">
-                          {u.lastServicedDate}
-                        </td>
-                        <td className="py-2.5 px-4">
-                          <select
-                            aria-label="Unit Status"
-                            value={u.status}
-                            onChange={(e) =>
-                              saveUnit({
-                                ...u,
-                                status: e.target.value as TrailerUnitStatus,
-                              })
-                            }
-                            className="rounded border border-slate-300 px-2 py-1 text-xs font-bold bg-white"
-                          >
-                            <option value="Available">Available</option>
-                            <option value="On Hire">On Hire</option>
-                            <option value="Maintenance">Maintenance</option>
-                            <option value="Retired">Retired</option>
-                          </select>
-                        </td>
-                        <td className="py-2.5 px-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => deleteUnit(u.id)}
-                            className="text-slate-400 hover:text-red-600 p-1"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </td>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-100 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                        <th className="py-2.5 px-4 font-bold">Unit</th>
+                        <th className="py-2.5 px-4 font-bold">Category</th>
+                        <th className="py-2.5 px-4 font-bold">Specs & Chill</th>
+                        <th className="py-2.5 px-4 font-bold">Door & Power</th>
+                        <th className="py-2.5 px-4 font-bold">Reg Plate</th>
+                        <th className="py-2.5 px-4 font-bold">Status</th>
+                        <th className="py-2.5 px-4 font-bold text-right">
+                          Actions
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {units.map((u) => {
+                        const primaryImg =
+                          u.images?.find((img) => img.isPrimary) ||
+                          u.images?.[0];
+                        return (
+                          <tr key={u.id} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-4">
+                              <Link
+                                href={`/admin/units/${u.id}`}
+                                className="flex items-center gap-2.5 group"
+                              >
+                                <div className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
+                                  {primaryImg ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                      src={primaryImg.dataUrl}
+                                      alt={u.name}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <Snowflake className="w-4 h-4 text-slate-400" />
+                                  )}
+                                </div>
+                                <div>
+                                  <span className="font-mono font-extrabold text-slate-900 group-hover:text-[#12458D]">
+                                    #{u.unitCode}
+                                  </span>
+                                  <p className="font-medium text-slate-800 group-hover:underline">
+                                    {u.name}
+                                  </p>
+                                  <p className="font-mono text-[10px] text-slate-400">
+                                    {u.serialNumber}
+                                  </p>
+                                </div>
+                              </Link>
+                            </td>
+                            <td className="py-2.5 px-4 font-semibold text-[#12458D]">
+                              {u.categoryName}
+                            </td>
+                            <td className="py-2.5 px-4">
+                              <div className="space-y-1">
+                                <p className="text-slate-700 font-medium">
+                                  {u.length || "—"} × {u.width || "—"} ×{" "}
+                                  {u.height || "—"}
+                                </p>
+                                <div className="flex flex-wrap gap-1">
+                                  {(u.chillTypes || []).map((ct) => (
+                                    <span
+                                      key={ct}
+                                      className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-bold"
+                                    >
+                                      {ct}
+                                    </span>
+                                  ))}
+                                  {u.shelvingAddon && (
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
+                                      Shelving
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-4 text-slate-600">
+                              <p className="font-medium text-slate-800">
+                                {u.doorLocation || "Rear"} · Opens{" "}
+                                {u.doorOpensOn || "Right"}
+                              </p>
+                              <p className="text-[11px] text-slate-500 truncate max-w-[180px]">
+                                {u.powerCable || "Standard power"}
+                              </p>
+                            </td>
+                            <td className="py-2.5 px-4">
+                              <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 font-mono font-bold text-slate-900">
+                                {u.registrationPlate}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-4">
+                              <select
+                                aria-label="Unit Status"
+                                value={u.status}
+                                onChange={(e) =>
+                                  saveUnit({
+                                    ...u,
+                                    status: e.target.value as TrailerUnitStatus,
+                                  })
+                                }
+                                className="rounded border border-slate-300 px-2 py-1 text-xs font-bold bg-white"
+                              >
+                                <option value="Available">Available</option>
+                                <option value="On Hire">On Hire</option>
+                                <option value="Maintenance">Maintenance</option>
+                                <option value="Retired">Retired</option>
+                              </select>
+                            </td>
+                            <td className="py-2.5 px-4 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <Link
+                                  href={`/admin/units/${u.id}`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-100"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  Manage
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => setUnitToDelete(u)}
+                                  className="text-slate-400 hover:text-red-600 p-1"
+                                  title="Remove unit"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               {/* Manual Block-outs Table */}
@@ -1697,12 +1816,13 @@ export default function AdminDashboardPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
           <form
             onSubmit={handleCreateUnit}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl border border-slate-200"
+            className="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-xl border border-slate-200"
           >
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
               Add Physical Trailer Unit
             </h3>
-            <div className="grid grid-cols-2 gap-3">
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Unit Code *
@@ -1712,7 +1832,7 @@ export default function AdminDashboardPage() {
                   required
                   value={newUnitCode}
                   onChange={(e) => setNewUnitCode(e.target.value)}
-                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900 font-mono"
                 />
               </div>
               <div>
@@ -1724,50 +1844,369 @@ export default function AdminDashboardPage() {
                   required
                   value={newUnitReg}
                   onChange={(e) => setNewUnitReg(e.target.value)}
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Serial Number
+                </label>
+                <input
+                  type="text"
+                  value={newUnitSerial}
+                  onChange={(e) => setNewUnitSerial(e.target.value)}
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900 font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Fleet Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newUnitName}
+                  onChange={(e) => setNewUnitName(e.target.value)}
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  CoolHire Trailer Category *
+                </label>
+                <select
+                  value={newUnitCategoryId}
+                  onChange={(e) => setNewUnitCategoryId(e.target.value)}
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} (£{c.dailyRate}/day)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Internal Dimensions */}
+            <div className="pt-2 border-t border-slate-100">
+              <p className="text-xs font-bold text-slate-700 mb-1.5">
+                Internal Dimensions
+              </p>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Length
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 2.5m"
+                    value={newUnitLength}
+                    onChange={(e) => setNewUnitLength(e.target.value)}
+                    className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Width
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 1.55m"
+                    value={newUnitWidth}
+                    onChange={(e) => setNewUnitWidth(e.target.value)}
+                    className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Height
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 1.95m"
+                    value={newUnitHeight}
+                    onChange={(e) => setNewUnitHeight(e.target.value)}
+                    className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Chill Type */}
+            <div className="pt-2 border-t border-slate-100">
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Chill Type (Multi-select)
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {(["Drinks", "Food", "Frozen"] as UnitChillType[]).map((ct) => {
+                  const active = newUnitChillTypes.includes(ct);
+                  return (
+                    <button
+                      key={ct}
+                      type="button"
+                      onClick={() =>
+                        setNewUnitChillTypes((prev) =>
+                          prev.includes(ct)
+                            ? prev.filter((item) => item !== ct)
+                            : [...prev, ct]
+                        )
+                      }
+                      className={`px-3 py-1 rounded text-xs font-bold border transition ${
+                        active
+                          ? "bg-sky-50 border-sky-500 text-sky-800"
+                          : "bg-white border-slate-300 text-slate-600"
+                      }`}
+                    >
+                      {active ? "✓ " : ""}
+                      {ct}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Shelving & Power Cable */}
+            <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newUnitShelving}
+                    onChange={(e) => setNewUnitShelving(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  Shelving (Addon)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Shelving details (optional)"
+                  value={newUnitShelvingNotes}
+                  onChange={(e) => setNewUnitShelvingNotes(e.target.value)}
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Power Cable
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. 16A C-Form (20m lead)"
+                  value={newUnitPowerCable}
+                  onChange={(e) => setNewUnitPowerCable(e.target.value)}
                   className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
                 />
               </div>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                CoolHire Trailer Category *
-              </label>
-              <select
-                value={newUnitCategoryId}
-                onChange={(e) => setNewUnitCategoryId(e.target.value)}
-                className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-              >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} (£{c.dailyRate}/day)
-                  </option>
-                ))}
-              </select>
+
+            {/* Door Location & Opens On */}
+            <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Door Location
+                </label>
+                <select
+                  value={newUnitDoorLocation}
+                  onChange={(e) =>
+                    setNewUnitDoorLocation(e.target.value as UnitDoorLocation)
+                  }
+                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900 bg-white"
+                >
+                  <option value="Rear">Rear</option>
+                  <option value="Side (Left)">Side (Left)</option>
+                  <option value="Side (Right)">Side (Right)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Door Opens On
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["Left", "Right"] as UnitDoorSwing[]).map((side) => (
+                    <button
+                      key={side}
+                      type="button"
+                      onClick={() => setNewUnitDoorOpensOn(side)}
+                      className={`py-1.5 rounded text-xs font-bold border ${
+                        newUnitDoorOpensOn === side
+                          ? "bg-slate-900 text-white border-slate-900"
+                          : "bg-white text-slate-600 border-slate-300"
+                      }`}
+                    >
+                      Opens {side}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Fleet Name *
-              </label>
-              <input
-                type="text"
-                required
-                value={newUnitName}
-                onChange={(e) => setNewUnitName(e.target.value)}
-                className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-              />
+
+            {/* Custom Attributes */}
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <p className="text-xs font-bold text-slate-700">
+                Custom Attributes ({newUnitCustomAttrs.length})
+              </p>
+              {newUnitCustomAttrs.map((attr) => (
+                <div
+                  key={attr.id}
+                  className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded px-2.5 py-1 text-xs"
+                >
+                  <span>
+                    <strong>{attr.label}:</strong> {attr.value}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setNewUnitCustomAttrs((prev) =>
+                        prev.filter((a) => a.id !== attr.id)
+                      )
+                    }
+                    className="text-slate-400 hover:text-red-600"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Label (e.g. Tow Hitch)"
+                  value={newAttrLabel}
+                  onChange={(e) => setNewAttrLabel(e.target.value)}
+                  className="w-1/3 rounded border border-slate-300 px-2.5 py-1 text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="Value (e.g. 50mm Ball)"
+                  value={newAttrValue}
+                  onChange={(e) => setNewAttrValue(e.target.value)}
+                  className="flex-1 rounded border border-slate-300 px-2.5 py-1 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newAttrLabel.trim() || !newAttrValue.trim()) return;
+                    setNewUnitCustomAttrs((prev) => [
+                      ...prev,
+                      {
+                        id: `attr-${Date.now()}`,
+                        label: newAttrLabel.trim(),
+                        value: newAttrValue.trim(),
+                      },
+                    ]);
+                    setNewAttrLabel("");
+                    setNewAttrValue("");
+                  }}
+                  className="px-2.5 py-1 rounded bg-slate-800 text-white text-xs font-bold"
+                >
+                  + Add
+                </button>
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Serial Number
-              </label>
-              <input
-                type="text"
-                value={newUnitSerial}
-                onChange={(e) => setNewUnitSerial(e.target.value)}
-                className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-              />
+
+            {/* Unit Images */}
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-slate-700">
+                  Unit Images ({newUnitImages.length})
+                </p>
+                <label className="px-2.5 py-1 rounded bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer hover:bg-slate-200">
+                  + Upload Photos
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    onChange={async (e) => {
+                      const files = e.target.files;
+                      if (!files || files.length === 0) return;
+                      const added: UnitImage[] = [];
+                      for (let i = 0; i < files.length; i++) {
+                        const dataUrl = await compressImageToDataUrl(
+                          files[i],
+                          900,
+                          0.72
+                        );
+                        added.push({
+                          id: `img-${Date.now()}-${i}`,
+                          dataUrl,
+                          isPrimary: newUnitImages.length === 0 && i === 0,
+                          uploadedAt: new Date().toISOString(),
+                        });
+                      }
+                      setNewUnitImages((prev) => [...prev, ...added]);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
+              {newUnitImages.length > 0 && (
+                <div className="grid grid-cols-3 gap-2">
+                  {newUnitImages.map((img) => (
+                    <div
+                      key={img.id}
+                      className={`rounded border overflow-hidden ${
+                        img.isPrimary
+                          ? "border-sky-500 ring-1 ring-sky-500"
+                          : "border-slate-200"
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={img.dataUrl}
+                        alt="Unit preview"
+                        className="w-full h-20 object-cover"
+                      />
+                      <div className="p-1 flex items-center justify-between text-[10px] bg-white">
+                        {img.isPrimary ? (
+                          <span className="font-bold text-sky-700">Primary</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNewUnitImages((prev) =>
+                                prev.map((im) => ({
+                                  ...im,
+                                  isPrimary: im.id === img.id,
+                                }))
+                              )
+                            }
+                            className="text-slate-600 hover:text-sky-700 font-semibold"
+                          >
+                            Set Primary
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewUnitImages((prev) => {
+                              const next = prev.filter(
+                                (im) => im.id !== img.id
+                              );
+                              if (
+                                next.length > 0 &&
+                                !next.some((im) => im.isPrimary)
+                              ) {
+                                next[0] = { ...next[0], isPrimary: true };
+                              }
+                              return next;
+                            })
+                          }
+                          className="text-red-500 font-bold"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setShowAddUnitModal(false)}
@@ -1777,12 +2216,59 @@ export default function AdminDashboardPage() {
               </button>
               <button
                 type="submit"
-                className="px-3 py-1.5 rounded bg-slate-900 text-white text-xs font-bold"
+                className="px-4 py-1.5 rounded bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
               >
                 Add Trailer Unit
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Modal: Confirm Remove Unit */}
+      {unitToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl border border-slate-200">
+            <h3 className="text-sm font-bold text-slate-900">
+              Remove Unit #{unitToDelete.unitCode}?
+            </h3>
+            <p className="text-xs text-slate-600">
+              Are you sure you want to permanently remove{" "}
+              <strong>{unitToDelete.name}</strong> from your fleet?
+            </p>
+            {bookings.some(
+              (b) =>
+                b.status !== "Cancelled" &&
+                b.status !== "Completed" &&
+                b.trailers.some((t) => t.allocatedUnitId === unitToDelete.id)
+            ) && (
+              <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-900">
+                <strong>Warning:</strong> This unit has active or upcoming
+                bookings allocated to it. Consider setting its status to{" "}
+                <strong>Retired</strong> instead or reallocating those bookings
+                first.
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setUnitToDelete(null)}
+                className="px-3 py-1.5 rounded border border-slate-300 text-xs font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await deleteUnit(unitToDelete.id);
+                  setUnitToDelete(null);
+                }}
+                className="px-3 py-1.5 rounded bg-red-600 text-white text-xs font-bold hover:bg-red-700"
+              >
+                Remove Unit
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
