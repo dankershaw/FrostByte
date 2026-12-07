@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useFrostByte } from "@/context/FrostByteContext";
+import { hasAdminAccess, hasDriverAccess } from "@/lib/roles";
 import {
   Snowflake,
   CalendarPlus,
@@ -171,39 +172,43 @@ export function Navbar() {
               <UserCheck className="w-4 h-4" />
               Customer Portal
             </Link>
-            <Link
-              href="/admin"
-              className={`px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 ${
-                pathname.startsWith("/admin")
-                  ? "bg-[#12458D] text-white shadow-xs"
-                  : "text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              <LayoutDashboard className="w-4 h-4" />
-              Admin Suite
-              {pendingCount > 0 && (
-                <span
-                  className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full ${
-                    pathname.startsWith("/admin")
-                      ? "bg-amber-300 text-slate-950"
-                      : "bg-amber-100 text-amber-800"
-                  }`}
-                >
-                  {pendingCount}
-                </span>
-              )}
-            </Link>
-            <Link
-              href="/driver"
-              className={`px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 ${
-                pathname.startsWith("/driver")
-                  ? "bg-[#12458D] text-white shadow-xs"
-                  : "text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              <Truck className="w-4 h-4" />
-              Driver Interface
-            </Link>
+            {(!currentUser || hasAdminAccess(currentUser)) && (
+              <Link
+                href="/admin"
+                className={`px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 ${
+                  pathname.startsWith("/admin")
+                    ? "bg-[#12458D] text-white shadow-xs"
+                    : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <LayoutDashboard className="w-4 h-4" />
+                Admin Suite
+                {pendingCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full ${
+                      pathname.startsWith("/admin")
+                        ? "bg-amber-300 text-slate-950"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {pendingCount}
+                  </span>
+                )}
+              </Link>
+            )}
+            {(!currentUser || hasDriverAccess(currentUser)) && (
+              <Link
+                href="/driver"
+                className={`px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 ${
+                  pathname.startsWith("/driver")
+                    ? "bg-[#12458D] text-white shadow-xs"
+                    : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <Truck className="w-4 h-4" />
+                Driver Interface
+              </Link>
+            )}
           </nav>
         </div>
 
@@ -216,17 +221,21 @@ export function Navbar() {
                   <span>
                     {currentUser.firstName} {currentUser.lastName}
                   </span>
-                  <span
-                    className={`text-[10px] uppercase px-1.5 py-0.5 rounded font-bold ${
-                      currentUser.role === "admin"
-                        ? "bg-indigo-100 text-indigo-800"
-                        : currentUser.role === "driver"
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-sky-100 text-[#12458D]"
-                    }`}
-                  >
-                    {currentUser.role}
-                  </span>
+                  {hasAdminAccess(currentUser) && (
+                    <span className="text-[10px] uppercase px-1.5 py-0.5 rounded font-bold bg-indigo-100 text-indigo-800">
+                      admin
+                    </span>
+                  )}
+                  {hasDriverAccess(currentUser) && (
+                    <span className="text-[10px] uppercase px-1.5 py-0.5 rounded font-bold bg-emerald-100 text-emerald-800">
+                      driver
+                    </span>
+                  )}
+                  {!hasAdminAccess(currentUser) && !hasDriverAccess(currentUser) && (
+                    <span className="text-[10px] uppercase px-1.5 py-0.5 rounded font-bold bg-sky-100 text-[#12458D]">
+                      customer
+                    </span>
+                  )}
                 </div>
                 <p className="text-[11px] text-slate-500">
                   {currentUser.email}
@@ -278,28 +287,32 @@ export function Navbar() {
           <UserCheck className="w-3.5 h-3.5" />
           Customer
         </Link>
-        <Link
-          href="/admin"
-          className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium ${
-            pathname.startsWith("/admin")
-              ? "bg-[#12458D] text-white"
-              : "text-slate-700"
-          }`}
-        >
-          <LayoutDashboard className="w-3.5 h-3.5" />
-          Admin
-        </Link>
-        <Link
-          href="/driver"
-          className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium ${
-            pathname.startsWith("/driver")
-              ? "bg-[#12458D] text-white"
-              : "text-slate-700"
-          }`}
-        >
-          <Truck className="w-3.5 h-3.5" />
-          Driver
-        </Link>
+        {(!currentUser || hasAdminAccess(currentUser)) && (
+          <Link
+            href="/admin"
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium ${
+              pathname.startsWith("/admin")
+                ? "bg-[#12458D] text-white"
+                : "text-slate-700"
+            }`}
+          >
+            <LayoutDashboard className="w-3.5 h-3.5" />
+            Admin
+          </Link>
+        )}
+        {(!currentUser || hasDriverAccess(currentUser)) && (
+          <Link
+            href="/driver"
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium ${
+              pathname.startsWith("/driver")
+                ? "bg-[#12458D] text-white"
+                : "text-slate-700"
+            }`}
+          >
+            <Truck className="w-3.5 h-3.5" />
+            Driver
+          </Link>
+        )}
       </div>
     </header>
   );

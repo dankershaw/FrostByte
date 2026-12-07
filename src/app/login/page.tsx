@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFrostByte } from "@/context/FrostByteContext";
+import { hasAdminAccess, hasDriverAccess } from "@/lib/roles";
 import {
   Snowflake,
   ShieldCheck,
@@ -39,9 +40,15 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const routeByRole = (role: string) => {
-    if (role === "admin") router.push("/admin");
-    else if (role === "driver") router.push("/driver");
+  const routeByRole = (roleOrUser: string | { isAdmin?: boolean; isDriver?: boolean; role?: string; email?: string }) => {
+    if (typeof roleOrUser === "string") {
+      if (roleOrUser === "admin") router.push("/admin");
+      else if (roleOrUser === "driver") router.push("/driver");
+      else router.push("/portal");
+      return;
+    }
+    if (hasAdminAccess(roleOrUser as never)) router.push("/admin");
+    else if (hasDriverAccess(roleOrUser as never)) router.push("/driver");
     else router.push("/portal");
   };
 
@@ -57,7 +64,9 @@ export default function LoginPage() {
         const found = users.find(
           (u) => u.email.toLowerCase() === email.trim().toLowerCase()
         );
-        routeByRole(isDan ? "admin" : found?.role || "customer");
+        if (isDan) routeByRole("admin");
+        else if (found) routeByRole(found);
+        else routeByRole("customer");
       } else {
         const profile = await registerCustomerWithEmail(email, password, {
           firstName,
@@ -68,7 +77,7 @@ export default function LoginPage() {
             ? { street1, city, county, postCode }
             : undefined,
         });
-        routeByRole(profile.role);
+        routeByRole(profile);
       }
     } catch (err: unknown) {
       const msg =
@@ -86,7 +95,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const profile = await loginWithGoogle();
-      routeByRole(profile.role);
+      routeByRole(profile);
     } catch (err: unknown) {
       const msg =
         err instanceof Error
@@ -102,7 +111,7 @@ export default function LoginPage() {
     const found = users.find((u) => u.uid === uid);
     if (found) {
       switchPreviewUser(found);
-      routeByRole(found.role);
+      routeByRole(found);
     }
   };
 

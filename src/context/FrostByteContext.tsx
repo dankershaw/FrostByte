@@ -257,6 +257,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         const role: UserRole = isSuperAdminEmail(email)
           ? "admin"
           : existing?.role || "customer";
+        const isAdmin = isSuperAdminEmail(email)
+          ? true
+          : existing?.isAdmin ?? role === "admin";
+        const isDriver = existing?.isDriver ?? role === "driver";
 
         const displayParts = (fbUser.displayName || "").split(" ");
         const resolvedProfile: UserProfile = existing
@@ -264,6 +268,8 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
               ...existing,
               uid: fbUser.uid,
               role,
+              isAdmin,
+              isDriver,
             }
           : {
               uid: fbUser.uid,
@@ -272,6 +278,8 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
               lastName: displayParts.slice(1).join(" ") || "",
               phone: fbUser.phoneNumber || "",
               role,
+              isAdmin,
+              isDriver,
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
             };
@@ -433,12 +441,21 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
   };
 
   const saveUserProfile = async (profile: UserProfile) => {
-    const role: UserRole = isSuperAdminEmail(profile.email)
+    const isSuper = isSuperAdminEmail(profile.email);
+    const isAdmin = isSuper ? true : Boolean(profile.isAdmin ?? profile.role === "admin");
+    const isDriver = Boolean(profile.isDriver ?? profile.role === "driver");
+    const role: UserRole = isSuper
       ? "admin"
-      : profile.role;
+      : isAdmin
+      ? "admin"
+      : isDriver
+      ? "driver"
+      : "customer";
     const clean = stripUndefined({
       ...profile,
       role,
+      isAdmin,
+      isDriver,
       updatedAt: new Date().toISOString(),
     });
     setUsers((prev) => {
@@ -488,7 +505,15 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       ? "admin"
       : matched?.role || "customer";
     if (matched) {
-      const updated = { ...matched, uid: cred.user.uid, role };
+      const updated = {
+        ...matched,
+        uid: cred.user.uid,
+        role,
+        isAdmin: isSuperAdminEmail(email)
+          ? true
+          : matched.isAdmin ?? role === "admin",
+        isDriver: matched.isDriver ?? role === "driver",
+      };
       setCurrentUser(updated);
       await saveUserProfile(updated);
     }
@@ -518,6 +543,8 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       invoiceAddress:
         profileData.invoiceAddress || existingByEmail?.invoiceAddress,
       role,
+      isAdmin: isSuperAdminEmail(email) ? true : role === "admin",
+      isDriver: role === "driver",
       createdAt: existingByEmail?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -546,6 +573,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       lastName: existing?.lastName || parts.slice(1).join(" ") || "",
       phone: existing?.phone || cred.user.phoneNumber || "",
       role,
+      isAdmin: isSuperAdminEmail(email)
+        ? true
+        : existing?.isAdmin ?? role === "admin",
+      isDriver: existing?.isDriver ?? role === "driver",
       createdAt: existing?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };

@@ -8,6 +8,15 @@ export interface AddressDetails {
   postCode: string;
 }
 
+export interface CustomerContact {
+  id: string;
+  name: string;
+  role?: string;
+  email?: string;
+  phone?: string;
+  notes?: string;
+}
+
 export interface UserProfile {
   uid: string;
   email: string;
@@ -15,11 +24,14 @@ export interface UserProfile {
   lastName: string;
   phone: string;
   role: UserRole;
+  isAdmin?: boolean;
+  isDriver?: boolean;
   companyName?: string;
   invoiceAddress?: AddressDetails;
   invoicePhone?: string;
   invoiceEmail?: string;
   defaultDeliveryAddress?: AddressDetails;
+  contacts?: CustomerContact[];
   vehicleReg?: string; // For drivers
   driverNotes?: string;
   createdAt: string;

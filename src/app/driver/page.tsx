@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import Link from "next/link";
 import { useFrostByte } from "@/context/FrostByteContext";
+import { hasAdminAccess, hasDriverAccess } from "@/lib/roles";
 import { Booking, ProofOfOperation } from "@/types";
 import { compressImageToDataUrl } from "@/lib/availability";
 import { SignaturePad } from "@/components/SignaturePad";
@@ -20,6 +22,7 @@ import {
   Sparkles,
   Eye,
   Clock,
+  ShieldAlert,
 } from "lucide-react";
 
 // Helper to generate a realistic stamped delivery/collection photo via Canvas if driver wants a quick simulated camera shot
@@ -90,12 +93,12 @@ export default function DriverInterfacePage() {
     useFrostByte();
 
   const drivers = useMemo(
-    () => users.filter((u) => u.role === "driver"),
+    () => users.filter((u) => hasDriverAccess(u)),
     [users]
   );
 
   const activeDriver = useMemo(() => {
-    if (currentUser && currentUser.role === "driver") return currentUser;
+    if (currentUser && hasDriverAccess(currentUser)) return currentUser;
     return drivers[0] || currentUser;
   }, [currentUser, drivers]);
 
@@ -322,6 +325,49 @@ export default function DriverInterfacePage() {
       setSubmittingPod(false);
     }
   };
+
+  if (currentUser && !hasDriverAccess(currentUser)) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-16">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center space-y-4">
+          <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <h1 className="text-lg font-bold text-slate-900">
+            Driver Panel Access Required
+          </h1>
+          <p className="text-sm text-slate-600">
+            Your account ({currentUser.email}) does not currently have Driver
+            Panel access enabled. An administrator can grant Driver access in
+            Admin &amp; Driver Management.
+          </p>
+          <div className="flex items-center justify-center gap-3 pt-2">
+            {hasAdminAccess(currentUser) ? (
+              <Link
+                href="/admin"
+                className="px-4 py-2 rounded-lg bg-[#12458D] text-white text-sm font-semibold hover:bg-[#0e3670] transition"
+              >
+                Go to Admin Suite
+              </Link>
+            ) : (
+              <Link
+                href="/portal"
+                className="px-4 py-2 rounded-lg bg-[#12458D] text-white text-sm font-semibold hover:bg-[#0e3670] transition"
+              >
+                Go to Customer Portal
+              </Link>
+            )}
+            <Link
+              href="/login"
+              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition"
+            >
+              Switch Account
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Active Delivery / Collection Sign-off Screen
   if (activeJob) {

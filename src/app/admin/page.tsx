@@ -15,10 +15,17 @@ import {
   UnitDoorLocation,
   UnitDoorSwing,
   UnitImage,
-  UserProfile,
 } from "@/types";
 import { compressImageToDataUrl, datesOverlap } from "@/lib/availability";
+import {
+  hasAdminAccess,
+  hasDriverAccess,
+  isCustomerUser,
+  isStaffUser,
+} from "@/lib/roles";
 import { BookingDetailModal } from "@/components/BookingDetailModal";
+import { CustomerManager } from "@/components/admin/CustomerManager";
+import { AdminStaffManager } from "@/components/admin/AdminStaffManager";
 import {
   LayoutDashboard,
   Calendar,
@@ -26,7 +33,6 @@ import {
   Users,
   CheckCircle2,
   XCircle,
-  Truck,
   Plus,
   Trash2,
   Wrench,
@@ -45,9 +51,17 @@ import {
   FileSignature,
   AlertCircle,
   Filter,
+  ShieldCheck,
+  ShieldAlert,
 } from "lucide-react";
 
-type AdminTab = "bookings" | "calendar" | "fleet" | "users" | "categories";
+type AdminTab =
+  | "bookings"
+  | "calendar"
+  | "fleet"
+  | "customers"
+  | "admins"
+  | "categories";
 
 const ALL_STATUSES: BookingStatus[] = [
   "Pending Approval",
@@ -127,10 +141,13 @@ export default function AdminDashboardPage() {
       tabParam === "fleet" ||
       tabParam === "calendar" ||
       tabParam === "bookings" ||
-      tabParam === "users" ||
+      tabParam === "customers" ||
+      tabParam === "admins" ||
       tabParam === "categories"
     ) {
       setActiveTab(tabParam);
+    } else if (tabParam === "users") {
+      setActiveTab("customers");
     }
   }, []);
 
@@ -167,24 +184,18 @@ export default function AdminDashboardPage() {
   const [newUnitImages, setNewUnitImages] = useState<UnitImage[]>([]);
   const [unitToDelete, setUnitToDelete] = useState<TrailerUnit | null>(null);
 
-  // New Customer / Driver Modal State
-  const [showAddUserModal, setShowAddUserModal] = useState(false);
-  const [newUserRole, setNewUserRole] = useState<
-    "customer" | "driver" | "admin"
-  >("customer");
-  const [newUserFirst, setNewUserFirst] = useState("");
-  const [newUserLast, setNewUserLast] = useState("");
-  const [newUserEmail, setNewUserEmail] = useState("");
-  const [newUserPhone, setNewUserPhone] = useState("");
-  const [newUserCompany, setNewUserCompany] = useState("");
-  const [newUserStreet, setNewUserStreet] = useState("");
-  const [newUserCity, setNewUserCity] = useState("");
-  const [newUserCounty, setNewUserCounty] = useState("");
-  const [newUserPostCode, setNewUserPostCode] = useState("");
-  const [newUserVehicleReg, setNewUserVehicleReg] = useState("");
-
   const drivers = useMemo(
-    () => users.filter((u) => u.role === "driver"),
+    () => users.filter((u) => hasDriverAccess(u)),
+    [users]
+  );
+
+  const customers = useMemo(
+    () => users.filter((u) => isCustomerUser(u)),
+    [users]
+  );
+
+  const staffUsers = useMemo(
+    () => users.filter((u) => isStaffUser(u)),
     [users]
   );
 
@@ -373,37 +384,6 @@ export default function AdminDashboardPage() {
     setNewAttrValue("");
   };
 
-  const handleCreateUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const profile: UserProfile = {
-      uid: `${newUserRole}-${Date.now()}`,
-      email: newUserEmail.trim(),
-      firstName: newUserFirst.trim(),
-      lastName: newUserLast.trim(),
-      phone: newUserPhone.trim(),
-      role: newUserRole,
-      companyName: newUserCompany.trim() || undefined,
-      invoiceAddress: newUserStreet
-        ? {
-            street1: newUserStreet.trim(),
-            city: newUserCity.trim(),
-            county: newUserCounty.trim(),
-            postCode: newUserPostCode.trim(),
-          }
-        : undefined,
-      vehicleReg: newUserVehicleReg.trim() || undefined,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    await saveUserProfile(profile);
-    setShowAddUserModal(false);
-    setNewUserFirst("");
-    setNewUserLast("");
-    setNewUserEmail("");
-    setNewUserPhone("");
-    setNewUserCompany("");
-  };
-
   const timelineDays = useMemo(
     () => getDaysArray(timelineStart, 14),
     [timelineStart]
@@ -420,6 +400,49 @@ export default function AdminDashboardPage() {
     if (found) switchPreviewUser(found);
     router.push(path);
   };
+
+  if (currentUser && !hasAdminAccess(currentUser)) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm max-w-md w-full p-8 text-center space-y-4">
+          <div className="w-12 h-12 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <h1 className="text-lg font-bold text-slate-900">
+            Admin Panel Access Required
+          </h1>
+          <p className="text-sm text-slate-600">
+            Your account ({currentUser.email}) does not currently have Admin
+            Panel access. An administrator can grant Admin access in Admin &amp;
+            Driver Management.
+          </p>
+          <div className="flex items-center justify-center gap-3 pt-2">
+            {hasDriverAccess(currentUser) ? (
+              <Link
+                href="/driver"
+                className="px-4 py-2 rounded-lg bg-[#12458D] text-white text-sm font-semibold hover:bg-[#0e3670] transition"
+              >
+                Go to Driver Interface
+              </Link>
+            ) : (
+              <Link
+                href="/portal"
+                className="px-4 py-2 rounded-lg bg-[#12458D] text-white text-sm font-semibold hover:bg-[#0e3670] transition"
+              >
+                Go to Customer Portal
+              </Link>
+            )}
+            <Link
+              href="/login"
+              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition"
+            >
+              Switch Account
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex bg-slate-100 text-slate-900">
@@ -539,21 +562,40 @@ export default function AdminDashboardPage() {
             </button>
 
             <button
-              id="admin-tab-users"
+              id="admin-tab-customers"
               type="button"
-              onClick={() => setActiveTab("users")}
+              onClick={() => setActiveTab("customers")}
               className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
-                activeTab === "users"
+                activeTab === "customers"
                   ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
                   : "text-slate-300 hover:bg-slate-900 hover:text-white"
               }`}
             >
               <span className="flex items-center gap-2.5">
                 <Users className="w-4 h-4" />
-                Customers & Drivers
+                Customer Management
               </span>
               <span className="text-[11px] text-slate-500 font-mono">
-                {users.length}
+                {customers.length}
+              </span>
+            </button>
+
+            <button
+              id="admin-tab-admins"
+              type="button"
+              onClick={() => setActiveTab("admins")}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                activeTab === "admins"
+                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
+                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <ShieldCheck className="w-4 h-4" />
+                Admin &amp; Drivers
+              </span>
+              <span className="text-[11px] text-slate-500 font-mono">
+                {staffUsers.length}
               </span>
             </button>
 
@@ -576,14 +618,6 @@ export default function AdminDashboardPage() {
               <Plus className="w-4 h-4" />
               Add Physical Trailer Unit
             </button>
-            <button
-              type="button"
-              onClick={() => setShowAddUserModal(true)}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-900 transition"
-            >
-              <Plus className="w-4 h-4" />
-              Add Customer / Driver
-            </button>
           </div>
         </div>
 
@@ -605,9 +639,13 @@ export default function AdminDashboardPage() {
             </button>
             <button
               type="button"
-              onClick={() =>
-                handleSwitchPortal("driver-marcus-vance", "/driver")
-              }
+              onClick={() => {
+                if (hasDriverAccess(currentUser)) {
+                  router.push("/driver");
+                } else {
+                  handleSwitchPortal("driver-marcus-vance", "/driver");
+                }
+              }}
               className="flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition"
             >
               Driver App
@@ -653,8 +691,10 @@ export default function AdminDashboardPage() {
                 "Physical Trailer Stock & Maintenance Block-Outs"}
               {activeTab === "categories" &&
                 "CoolHire Trailer Categories & Tiered Pricing"}
-              {activeTab === "users" &&
-                "Customer Directory & Fleet Driver Accounts"}
+              {activeTab === "customers" &&
+                "Customer Management & Account Dossiers"}
+              {activeTab === "admins" &&
+                "Admin & Driver Access Management"}
             </h1>
 
             {/* Compact Inline KPI Pills */}
@@ -1631,92 +1671,25 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
-          {/* VIEW 5: CUSTOMERS & DRIVERS DIRECTORY */}
-          {activeTab === "users" && (
-            <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
-              <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                  Registered Customers, Drivers & Administrators ({users.length}
-                  )
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowAddUserModal(true)}
-                  className="px-3 py-1 rounded bg-slate-900 text-white text-xs font-bold"
-                >
-                  + Add Customer or Driver
-                </button>
-              </div>
+          {/* VIEW 5: CUSTOMER MANAGEMENT */}
+          {activeTab === "customers" && (
+            <CustomerManager
+              customers={customers}
+              bookings={bookings}
+              onSaveCustomer={saveUserProfile}
+              onDeleteCustomer={deleteUserProfile}
+              onSelectBooking={setSelectedBookingForModal}
+            />
+          )}
 
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-100 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
-                    <th className="py-2.5 px-4 font-bold">Name</th>
-                    <th className="py-2.5 px-4 font-bold">Company</th>
-                    <th className="py-2.5 px-4 font-bold">Email & Phone</th>
-                    <th className="py-2.5 px-4 font-bold">Role</th>
-                    <th className="py-2.5 px-4 font-bold">
-                      Billing Address / Towing Vehicle
-                    </th>
-                    <th className="py-2.5 px-4 font-bold text-right">Remove</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {users.map((usr) => (
-                    <tr key={usr.uid} className="hover:bg-slate-50">
-                      <td className="py-2.5 px-4 font-bold text-slate-900">
-                        {usr.firstName} {usr.lastName}
-                      </td>
-                      <td className="py-2.5 px-4 text-slate-600">
-                        {usr.companyName || "—"}
-                      </td>
-                      <td className="py-2.5 px-4">
-                        <div className="font-medium text-slate-900">
-                          {usr.email}
-                        </div>
-                        <div className="text-slate-500">{usr.phone}</div>
-                      </td>
-                      <td className="py-2.5 px-4">
-                        <select
-                          aria-label="User Role"
-                          value={usr.role}
-                          onChange={(e) =>
-                            saveUserProfile({
-                              ...usr,
-                              role: e.target.value as
-                                | "customer"
-                                | "driver"
-                                | "admin",
-                            })
-                          }
-                          className="rounded border border-slate-300 px-2 py-1 text-xs font-bold bg-white"
-                        >
-                          <option value="customer">Customer</option>
-                          <option value="driver">Driver</option>
-                          <option value="admin">Admin</option>
-                        </select>
-                      </td>
-                      <td className="py-2.5 px-4 text-slate-600">
-                        {usr.role === "driver"
-                          ? usr.vehicleReg || "Fleet Towing Vehicle"
-                          : usr.invoiceAddress
-                          ? `${usr.invoiceAddress.street1}, ${usr.invoiceAddress.city} (${usr.invoiceAddress.postCode})`
-                          : "—"}
-                      </td>
-                      <td className="py-2.5 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => deleteUserProfile(usr.uid)}
-                          className="text-slate-400 hover:text-red-600 p-1"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          {/* VIEW 6: ADMIN & DRIVER MANAGEMENT */}
+          {activeTab === "admins" && (
+            <AdminStaffManager
+              staffUsers={staffUsers}
+              currentUser={currentUser}
+              onSaveStaff={saveUserProfile}
+              onDeleteStaff={deleteUserProfile}
+            />
           )}
         </div>
       </div>
@@ -2269,169 +2242,6 @@ export default function AdminDashboardPage() {
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Modal: Add Customer or Driver */}
-      {showAddUserModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-          <form
-            onSubmit={handleCreateUser}
-            className="bg-white rounded-xl max-w-lg w-full p-5 space-y-4 shadow-xl border border-slate-200"
-          >
-            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-              Add Customer or Fleet Driver
-            </h3>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Account Role
-              </label>
-              <select
-                value={newUserRole}
-                onChange={(e) =>
-                  setNewUserRole(
-                    e.target.value as "customer" | "driver" | "admin"
-                  )
-                }
-                className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-              >
-                <option value="customer">Customer Account</option>
-                <option value="driver">Fleet Towing Driver</option>
-                <option value="admin">System Administrator</option>
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  First Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newUserFirst}
-                  onChange={(e) => setNewUserFirst(e.target.value)}
-                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Last Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newUserLast}
-                  onChange={(e) => setNewUserLast(e.target.value)}
-                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Email *
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={newUserEmail}
-                  onChange={(e) => setNewUserEmail(e.target.value)}
-                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Phone Number *
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={newUserPhone}
-                  onChange={(e) => setNewUserPhone(e.target.value)}
-                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-                />
-              </div>
-            </div>
-
-            {newUserRole === "driver" ? (
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Towing Vehicle Registration & Model
-                </label>
-                <input
-                  type="text"
-                  value={newUserVehicleReg}
-                  onChange={(e) => setNewUserVehicleReg(e.target.value)}
-                  placeholder="e.g. LR25 TOW (Land Rover Defender)"
-                  className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-                />
-              </div>
-            ) : (
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Company Name
-                  </label>
-                  <input
-                    type="text"
-                    value={newUserCompany}
-                    onChange={(e) => setNewUserCompany(e.target.value)}
-                    className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Invoice Street Address
-                  </label>
-                  <input
-                    type="text"
-                    value={newUserStreet}
-                    onChange={(e) => setNewUserStreet(e.target.value)}
-                    className="w-full rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-                  />
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <input
-                    type="text"
-                    value={newUserCity}
-                    onChange={(e) => setNewUserCity(e.target.value)}
-                    placeholder="City"
-                    className="rounded border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
-                  />
-                  <input
-                    type="text"
-                    value={newUserCounty}
-                    onChange={(e) => setNewUserCounty(e.target.value)}
-                    placeholder="County"
-                    className="rounded border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
-                  />
-                  <input
-                    type="text"
-                    value={newUserPostCode}
-                    onChange={(e) => setNewUserPostCode(e.target.value)}
-                    placeholder="Post Code"
-                    className="rounded border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
-                  />
-                </div>
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowAddUserModal(false)}
-                className="px-3 py-1.5 rounded border border-slate-300 text-xs font-semibold text-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-3 py-1.5 rounded bg-slate-900 text-white text-xs font-bold"
-              >
-                Save Account
-              </button>
-            </div>
-          </form>
         </div>
       )}
     </div>
