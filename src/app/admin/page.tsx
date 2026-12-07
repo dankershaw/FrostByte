@@ -539,7 +539,7 @@ export default function AdminDashboardPage() {
             >
               <span className="flex items-center gap-2.5">
                 <LayoutDashboard className="w-4 h-4" />
-                Bookings & Dispatch
+                Bookings
               </span>
               {kpis.pending > 0 && (
                 <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-extrabold text-[10px]">
