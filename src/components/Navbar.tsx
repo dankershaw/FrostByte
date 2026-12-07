@@ -12,6 +12,7 @@ import {
   LogOut,
   ShieldCheck,
   Database,
+  Settings,
 } from "lucide-react";
 
 export function Navbar() {
@@ -129,28 +130,41 @@ export function Navbar() {
               Book a Trailer
             </Link>
             {(!currentUser || hasAdminAccess(currentUser)) && (
-              <Link
-                href="/admin"
-                className={`px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 ${
-                  pathname.startsWith("/admin")
-                    ? "bg-[#12458D] text-white shadow-xs"
-                    : "text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                <LayoutDashboard className="w-4 h-4" />
-                Admin Suite
-                {pendingCount > 0 && (
-                  <span
-                    className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full ${
-                      pathname.startsWith("/admin")
-                        ? "bg-amber-300 text-slate-950"
-                        : "bg-amber-100 text-amber-800"
-                    }`}
-                  >
-                    {pendingCount}
-                  </span>
-                )}
-              </Link>
+              <>
+                <Link
+                  href="/admin"
+                  className={`px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 ${
+                    pathname.startsWith("/admin")
+                      ? "bg-[#12458D] text-white shadow-xs"
+                      : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <LayoutDashboard className="w-4 h-4" />
+                  Admin Suite
+                  {pendingCount > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full ${
+                        pathname.startsWith("/admin")
+                          ? "bg-amber-300 text-slate-950"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {pendingCount}
+                    </span>
+                  )}
+                </Link>
+                <Link
+                  href="/settings"
+                  className={`px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 ${
+                    pathname.startsWith("/settings")
+                      ? "bg-[#12458D] text-white shadow-xs"
+                      : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <Settings className="w-4 h-4" />
+                  Settings
+                </Link>
+              </>
             )}
           </nav>
         </div>
@@ -210,17 +224,30 @@ export function Navbar() {
           Book
         </Link>
         {(!currentUser || hasAdminAccess(currentUser)) && (
-          <Link
-            href="/admin"
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium ${
-              pathname.startsWith("/admin")
-                ? "bg-[#12458D] text-white"
-                : "text-slate-700"
-            }`}
-          >
-            <LayoutDashboard className="w-3.5 h-3.5" />
-            Admin
-          </Link>
+          <>
+            <Link
+              href="/admin"
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium ${
+                pathname.startsWith("/admin")
+                  ? "bg-[#12458D] text-white"
+                  : "text-slate-700"
+              }`}
+            >
+              <LayoutDashboard className="w-3.5 h-3.5" />
+              Admin
+            </Link>
+            <Link
+              href="/settings"
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium ${
+                pathname.startsWith("/settings")
+                  ? "bg-[#12458D] text-white"
+                  : "text-slate-700"
+              }`}
+            >
+              <Settings className="w-3.5 h-3.5" />
+              Settings
+            </Link>
+          </>
         )}
       </div>
     </header>

@@ -25,12 +25,9 @@ import {
   hasAdminAccess,
   hasDriverAccess,
   isCustomerUser,
-  isStaffUser,
 } from "@/lib/roles";
 import { BookingDetailModal } from "@/components/BookingDetailModal";
 import { CustomerManager } from "@/components/admin/CustomerManager";
-import { AdminStaffManager } from "@/components/admin/AdminStaffManager";
-import { FridgeBridgeSettingsManager } from "@/components/admin/FridgeBridgeSettingsManager";
 import { AdminPhoneBookingModal } from "@/components/AdminPhoneBookingModal";
 import {
   LayoutDashboard,
@@ -57,11 +54,10 @@ import {
   FileSignature,
   AlertCircle,
   Filter,
-  ShieldCheck,
   ShieldAlert,
   PhoneCall,
   CreditCard,
-  Sliders,
+  Settings,
 } from "lucide-react";
 
 type AdminTab =
@@ -69,9 +65,7 @@ type AdminTab =
   | "calendar"
   | "fleet"
   | "customers"
-  | "admins"
-  | "categories"
-  | "coverage";
+  | "categories";
 
 const ALL_STATUSES: BookingStatus[] = [
   "Awaiting Deposit & Info",
@@ -162,14 +156,19 @@ export default function AdminDashboardPage() {
       tabParam === "calendar" ||
       tabParam === "bookings" ||
       tabParam === "customers" ||
-      tabParam === "admins" ||
       tabParam === "categories"
     ) {
       setActiveTab(tabParam);
     } else if (tabParam === "users") {
       setActiveTab("customers");
+    } else if (tabParam === "admins") {
+      router.replace("/settings?section=users");
+    } else if (tabParam === "coverage") {
+      router.replace("/settings?section=coverage");
+    } else if (tabParam === "settings") {
+      router.replace("/settings");
     }
-  }, []);
+  }, [router]);
 
   // New Physical Unit Modal State
   const [showAddUnitModal, setShowAddUnitModal] = useState(false);
@@ -211,11 +210,6 @@ export default function AdminDashboardPage() {
 
   const customers = useMemo(
     () => users.filter((u) => isCustomerUser(u)),
-    [users]
-  );
-
-  const staffUsers = useMemo(
-    () => users.filter((u) => isStaffUser(u)),
     [users]
   );
 
@@ -448,8 +442,8 @@ export default function AdminDashboardPage() {
           </h1>
           <p className="text-sm text-slate-600">
             Your account ({currentUser.email}) does not currently have Admin
-            Panel access. An administrator can grant Admin access in Admin &amp;
-            Driver Management.
+            Panel access. An administrator can grant Admin access in Application
+            Settings &rarr; Users &amp; Access.
           </p>
           <div className="flex items-center justify-center gap-3 pt-2">
             <Link
@@ -606,40 +600,20 @@ export default function AdminDashboardPage() {
               </span>
             </button>
 
-            <button
-              id="admin-tab-admins"
-              type="button"
-              onClick={() => setActiveTab("admins")}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
-                activeTab === "admins"
-                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
-                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
-              }`}
+            <p className="px-2.5 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              System &amp; Configuration
+            </p>
+            <Link
+              id="admin-nav-settings"
+              href="/settings"
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-900 hover:text-white transition"
             >
               <span className="flex items-center gap-2.5">
-                <ShieldCheck className="w-4 h-4" />
-                Admin &amp; Drivers
+                <Settings className="w-4 h-4" />
+                Application Settings
               </span>
-              <span className="text-[11px] text-slate-500 font-mono">
-                {staffUsers.length}
-              </span>
-            </button>
-
-            <button
-              id="admin-tab-coverage"
-              type="button"
-              onClick={() => setActiveTab("coverage")}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
-                activeTab === "coverage"
-                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
-                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <Sliders className="w-4 h-4" />
-                Peak Dates, Counties &amp; I/O
-              </span>
-            </button>
+              <ExternalLink className="w-3 h-3 text-slate-500" />
+            </Link>
 
             <p className="px-2.5 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
               Quick Actions
@@ -721,10 +695,6 @@ export default function AdminDashboardPage() {
                 "CoolHire Trailer Categories & Tiered Pricing"}
               {activeTab === "customers" &&
                 "Customer Management & Account Dossiers"}
-              {activeTab === "admins" &&
-                "Admin & Driver Access Management"}
-              {activeTab === "coverage" &&
-                "Peak Dates, Delivery Counties & Data Backup"}
             </h1>
 
             {/* Compact Inline KPI Pills */}
@@ -2061,19 +2031,6 @@ export default function AdminDashboardPage() {
               onSelectBooking={setSelectedBookingForModal}
             />
           )}
-
-          {/* VIEW 6: ADMIN & DRIVER MANAGEMENT */}
-          {activeTab === "admins" && (
-            <AdminStaffManager
-              staffUsers={staffUsers}
-              currentUser={currentUser}
-              onSaveStaff={saveUserProfile}
-              onDeleteStaff={deleteUserProfile}
-            />
-          )}
-
-          {/* VIEW 7: PEAK DATES, COUNTIES & DATA I/O */}
-          {activeTab === "coverage" && <FridgeBridgeSettingsManager />}
         </div>
       </div>
 

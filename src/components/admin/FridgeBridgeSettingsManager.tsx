@@ -18,7 +18,15 @@ import {
   AlertTriangle,
 } from "lucide-react";
 
-export function FridgeBridgeSettingsManager() {
+export type SettingsManagerSection = "all" | "surcharges" | "coverage" | "data";
+
+interface FridgeBridgeSettingsManagerProps {
+  section?: SettingsManagerSection;
+}
+
+export function FridgeBridgeSettingsManager({
+  section = "all",
+}: FridgeBridgeSettingsManagerProps = {}) {
   const {
     premiumDates,
     counties,
@@ -149,6 +157,7 @@ export function FridgeBridgeSettingsManager() {
   return (
     <div className="space-y-8">
       {/* 1. Premium Dates & Seasonal Surcharges */}
+      {(section === "all" || section === "surcharges") && (
       <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-5">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -268,8 +277,10 @@ export function FridgeBridgeSettingsManager() {
           </table>
         </div>
       </div>
+      )}
 
       {/* 2. Delivery Counties & Zones */}
+      {(section === "all" || section === "coverage") && (
       <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-5">
         <div>
           <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -378,8 +389,10 @@ export function FridgeBridgeSettingsManager() {
           </table>
         </div>
       </div>
+      )}
 
       {/* 3. Data Export / Import (JSON Backup & Restore) */}
+      {(section === "all" || section === "data") && (
       <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-4">
         <div>
           <h2 className="text-lg font-bold text-slate-900">
@@ -434,6 +447,7 @@ export function FridgeBridgeSettingsManager() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
