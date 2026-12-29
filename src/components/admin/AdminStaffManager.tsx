@@ -196,9 +196,10 @@ export function AdminStaffManager({
                       <div className="text-slate-500">{usr.phone || "—"}</div>
                     </td>
                     <td className="py-3 px-4">
-                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <label className="inline-flex items-center cursor-pointer">
                         <input
                           type="checkbox"
+                          aria-label={`Admin Panel access for ${usr.firstName} ${usr.lastName}`}
                           checked={usrAdmin}
                           disabled={isSuper || (!usrDriver && usrAdmin)}
                           onChange={(e) =>
@@ -206,19 +207,13 @@ export function AdminStaffManager({
                           }
                           className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                         />
-                        <span
-                          className={`text-[11px] font-semibold ${
-                            usrAdmin ? "text-indigo-700" : "text-slate-400"
-                          }`}
-                        >
-                          {usrAdmin ? "Granted" : "No"}
-                        </span>
                       </label>
                     </td>
                     <td className="py-3 px-4">
-                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <label className="inline-flex items-center cursor-pointer">
                         <input
                           type="checkbox"
+                          aria-label={`Driver Panel access for ${usr.firstName} ${usr.lastName}`}
                           checked={usrDriver}
                           disabled={!usrAdmin && usrDriver}
                           onChange={(e) =>
@@ -230,13 +225,6 @@ export function AdminStaffManager({
                           }
                           className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
                         />
-                        <span
-                          className={`text-[11px] font-semibold ${
-                            usrDriver ? "text-emerald-700" : "text-slate-400"
-                          }`}
-                        >
-                          {usrDriver ? "Granted" : "No"}
-                        </span>
                       </label>
                     </td>
                     <td className="py-3 px-4 space-y-1">

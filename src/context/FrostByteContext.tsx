@@ -40,19 +40,7 @@ import {
   getInitialDemoBlockouts,
 } from "@/lib/seedData";
 
-export interface FrostByteExportPayload {
-  version: number;
-  exportedAt: string;
-  data: {
-    categories: TrailerCategory[];
-    units: TrailerUnit[];
-    bookings: Booking[];
-    blockouts: TrailerBlockout[];
-    users: UserProfile[];
-    premiumDates: PremiumDate[];
-    counties: CountyRule[];
-  };
-}
+import { DEFAULT_VAT_RATE } from "@/lib/availability";
 
 interface FrostByteContextType {
   firebaseUser: FirebaseUser | null;
@@ -69,6 +57,7 @@ interface FrostByteContextType {
   users: UserProfile[];
   premiumDates: PremiumDate[];
   counties: CountyRule[];
+  vatRate: number;
 
   // Auth & Quick Persona Switcher
   loginWithEmail: (email: string, pass: string) => Promise<void>;
@@ -96,8 +85,7 @@ interface FrostByteContextType {
   deletePremiumDate: (id: string) => Promise<void>;
   saveCounty: (county: CountyRule) => Promise<void>;
   deleteCounty: (id: string) => Promise<void>;
-  exportAllData: () => FrostByteExportPayload;
-  importAllData: (payload: FrostByteExportPayload) => Promise<void>;
+  saveVatRate: (vatRate: number) => Promise<void>;
   reseedDefaultData: () => Promise<void>;
 }
 
@@ -113,7 +101,20 @@ const LS_KEYS = {
   USERS: "fb_users_v1",
   PREMIUM_DATES: "fb_premium_dates_v1",
   COUNTIES: "fb_counties_v1",
+  SYSTEM_SETTINGS: "fb_system_settings_v1",
   PREVIEW_UID: "fb_preview_uid_v1",
+};
+
+const mergeWithDefaultCounties = (existing: CountyRule[]): { merged: CountyRule[]; missing: CountyRule[] } => {
+  const existingIds = new Set(existing.map((c) => c.id));
+  const existingNames = new Set(existing.map((c) => c.county.trim().toLowerCase()));
+  const missing = DEFAULT_COUNTIES.filter(
+    (def) => !existingIds.has(def.id) && !existingNames.has(def.county.trim().toLowerCase())
+  );
+  const merged = [...existing, ...missing].sort((a, b) =>
+    a.county.localeCompare(b.county)
+  );
+  return { merged, missing };
 };
 
 const normalizeCategory = (cat: Partial<TrailerCategory> & { id: string }): TrailerCategory => {
@@ -154,6 +155,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     DEFAULT_PREMIUM_DATES
   );
   const [counties, setCounties] = useState<CountyRule[]>(DEFAULT_COUNTIES);
+  const [vatRate, setVatRate] = useState<number>(DEFAULT_VAT_RATE);
 
   // Load local storage cache first for instant zero-latency UI, or refresh demo dates to client Date.now()
   useEffect(() => {
@@ -183,7 +185,17 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       const pd = localStorage.getItem(LS_KEYS.PREMIUM_DATES);
       if (pd) setPremiumDates(JSON.parse(pd));
       const ct = localStorage.getItem(LS_KEYS.COUNTIES);
-      if (ct) setCounties(JSON.parse(ct));
+      if (ct) {
+        const { merged } = mergeWithDefaultCounties(JSON.parse(ct));
+        setCounties(merged);
+      }
+      const sys = localStorage.getItem(LS_KEYS.SYSTEM_SETTINGS);
+      if (sys) {
+        const parsedSys = JSON.parse(sys) as { vatRate?: number };
+        if (typeof parsedSys.vatRate === "number" && Number.isFinite(parsedSys.vatRate)) {
+          setVatRate(parsedSys.vatRate);
+        }
+      }
     } catch {
       // ignore local storage parse issue
     }
@@ -316,11 +328,34 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       collection(db, "counties"),
       (snap) => {
         if (!snap.empty) {
-          const list = snap.docs
-            .map((d) => d.data() as CountyRule)
-            .sort((a, b) => a.county.localeCompare(b.county));
-          setCounties(list);
-          localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(list));
+          const existing = snap.docs.map((d) => d.data() as CountyRule);
+          const { merged, missing } = mergeWithDefaultCounties(existing);
+          setCounties(merged);
+          localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(merged));
+          if (missing.length > 0) {
+            const batch = writeBatch(db);
+            missing.forEach((ct) => {
+              batch.set(doc(db, "counties", ct.id), stripUndefined(ct));
+            });
+            batch.commit().catch(() => {});
+          }
+        }
+      },
+      () => {}
+    );
+
+    const unsubSettings = onSnapshot(
+      doc(db, "settings", "global"),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as { vatRate?: number };
+          if (typeof data.vatRate === "number" && Number.isFinite(data.vatRate)) {
+            setVatRate(data.vatRate);
+            localStorage.setItem(
+              LS_KEYS.SYSTEM_SETTINGS,
+              JSON.stringify({ vatRate: data.vatRate })
+            );
+          }
         }
       },
       () => {}
@@ -334,6 +369,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       unsubUsers();
       unsubPremiumDates();
       unsubCounties();
+      unsubSettings();
     };
   }, []);
 
@@ -817,79 +853,26 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const exportAllData = (): FrostByteExportPayload => ({
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    data: {
-      categories,
-      units,
-      bookings,
-      blockouts,
-      users,
-      premiumDates,
-      counties,
-    },
-  });
-
-  const importAllData = async (payload: FrostByteExportPayload) => {
-    const d = payload.data;
-    if (Array.isArray(d.categories)) {
-      const normalized = d.categories.map(normalizeCategory);
-      setCategories(normalized);
-      localStorage.setItem(LS_KEYS.CATEGORIES, JSON.stringify(normalized));
-    }
-    if (Array.isArray(d.units)) {
-      setUnits(d.units);
-      localStorage.setItem(LS_KEYS.UNITS, JSON.stringify(d.units));
-    }
-    if (Array.isArray(d.bookings)) {
-      setBookings(d.bookings);
-      localStorage.setItem(LS_KEYS.BOOKINGS, JSON.stringify(d.bookings));
-    }
-    if (Array.isArray(d.blockouts)) {
-      setBlockouts(d.blockouts);
-      localStorage.setItem(LS_KEYS.BLOCKOUTS, JSON.stringify(d.blockouts));
-    }
-    if (Array.isArray(d.users)) {
-      setUsers(d.users);
-      localStorage.setItem(LS_KEYS.USERS, JSON.stringify(d.users));
-    }
-    if (Array.isArray(d.premiumDates)) {
-      setPremiumDates(d.premiumDates);
-      localStorage.setItem(LS_KEYS.PREMIUM_DATES, JSON.stringify(d.premiumDates));
-    }
-    if (Array.isArray(d.counties)) {
-      setCounties(d.counties);
-      localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(d.counties));
-    }
-
+  const saveVatRate = async (nextVatRate: number) => {
+    const clamped = Math.max(
+      0,
+      Math.min(100, Number.isFinite(Number(nextVatRate)) ? Number(nextVatRate) : DEFAULT_VAT_RATE)
+    );
+    const rounded = Number(clamped.toFixed(2));
+    setVatRate(rounded);
+    localStorage.setItem(
+      LS_KEYS.SYSTEM_SETTINGS,
+      JSON.stringify({ vatRate: rounded })
+    );
     try {
-      const batch = writeBatch(db);
-      d.categories?.forEach((cat) =>
-        batch.set(doc(db, "trailerCategories", cat.id), stripUndefined(cat))
+      await setDoc(
+        doc(db, "settings", "global"),
+        { vatRate: rounded, updatedAt: new Date().toISOString() },
+        { merge: true }
       );
-      d.units?.forEach((unit) =>
-        batch.set(doc(db, "trailerUnits", unit.id), stripUndefined(unit))
-      );
-      d.users?.forEach((usr) =>
-        batch.set(doc(db, "users", usr.uid), stripUndefined(usr))
-      );
-      d.bookings?.forEach((bk) =>
-        batch.set(doc(db, "bookings", bk.id), stripUndefined(bk))
-      );
-      d.blockouts?.forEach((blk) =>
-        batch.set(doc(db, "blockouts", blk.id), stripUndefined(blk))
-      );
-      d.premiumDates?.forEach((pd) =>
-        batch.set(doc(db, "premiumDates", pd.id), stripUndefined(pd))
-      );
-      d.counties?.forEach((ct) =>
-        batch.set(doc(db, "counties", ct.id), stripUndefined(ct))
-      );
-      await batch.commit();
       setFirestoreConnected(true);
     } catch (err) {
-      console.warn("Firestore importAllData fallback:", err);
+      console.warn("Firestore saveVatRate fallback:", err);
     }
   };
 
@@ -966,6 +949,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         users,
         premiumDates,
         counties,
+        vatRate,
         loginWithEmail,
         registerCustomerWithEmail,
         loginWithGoogle,
@@ -985,8 +969,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         deletePremiumDate,
         saveCounty,
         deleteCounty,
-        exportAllData,
-        importAllData,
+        saveVatRate,
         reseedDefaultData,
       }}
     >

@@ -3,7 +3,7 @@
 import React, { useEffect } from "react";
 import { Booking, PaymentStatus, ProofOfOperation } from "@/types";
 import { useFrostByte } from "@/context/FrostByteContext";
-import { normalizeWhat3Words } from "@/lib/availability";
+import { calculateVatForNet, normalizeWhat3Words } from "@/lib/availability";
 import { hasAdminAccess } from "@/lib/roles";
 import {
   X,
@@ -139,7 +139,7 @@ export function BookingDetailModal({
   booking,
   onClose,
 }: BookingDetailModalProps) {
-  const { bookings, currentUser, saveBooking } = useFrostByte();
+  const { bookings, currentUser, vatRate, saveBooking } = useFrostByte();
 
   useEffect(() => {
     if (!booking) return;
@@ -154,6 +154,16 @@ export function BookingDetailModal({
 
   const liveBooking =
     bookings.find((b) => b.id === booking.id) || booking;
+  const netBeforeVat = Math.max(
+    0,
+    liveBooking.subtotalHire -
+      (liveBooking.discountAmount || 0) -
+      (liveBooking.adminDiscountAdjustment || 0) +
+      liveBooking.addonsTotal +
+      liveBooking.deliveryFeeTotal
+  );
+  const { vatAmount: displayVatAmount, totalPrice: displayTotalPrice } =
+    calculateVatForNet(netBeforeVat, vatRate);
   const w3wNormalized = liveBooking.deliveryWhat3Words
     ? normalizeWhat3Words(liveBooking.deliveryWhat3Words)
     : null;
@@ -485,13 +495,13 @@ export function BookingDetailModal({
                   <span>£{booking.deliveryFeeTotal.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600 border-t border-slate-200 pt-1.5">
-                  <span>VAT (20%)</span>
-                  <span>£{booking.vatAmount.toFixed(2)}</span>
+                  <span>VAT ({vatRate}%)</span>
+                  <span>£{displayVatAmount.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-base font-bold text-slate-900 border-t border-slate-300 pt-2">
                   <span>Total (inc. VAT)</span>
                   <span className="text-[#12458D]">
-                    £{booking.totalPrice.toFixed(2)}
+                    £{displayTotalPrice.toFixed(2)}
                   </span>
                 </div>
                 {(booking.depositAmount ?? booking.depositTotal ?? 0) > 0 && (

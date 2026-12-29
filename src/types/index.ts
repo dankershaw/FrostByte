@@ -247,7 +247,8 @@ export interface Booking {
   priceOverrideNote?: string;
   addonsTotal: number;
   deliveryFeeTotal: number;
-  vatAmount: number; // 20% UK VAT
+  vatAmount: number; // Calculated from system-wide VAT rate
+  vatRate?: number; // System-wide VAT percentage applied
   totalPrice: number;
   depositAmount?: number;
   depositPaid?: boolean;
@@ -275,7 +276,7 @@ export interface Booking {
   customerChangeRequestNote?: string;
   adminInternalNotes?: string;
 
-  // 12. FridgeBridge Features: what3words, Payment Status, Premium Surcharges & Audit Trail
+  // 12. Additional Features: what3words, Payment Status, Premium Surcharges & Audit Trail
   deliveryWhat3Words?: string;
   paymentStatus?: PaymentStatus;
   premiumSurchargeTotal?: number;
