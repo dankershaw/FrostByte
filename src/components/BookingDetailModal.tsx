@@ -249,7 +249,7 @@ export function BookingDetailModal({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 mt-1 text-xs font-semibold text-red-600 hover:underline"
                   >
-                    <span>///{w3wNormalized}</span>
+                    <span>{`///${w3wNormalized}`}</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 )}
@@ -570,7 +570,7 @@ export function BookingDetailModal({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 font-bold text-red-600 hover:underline mt-0.5"
                     >
-                      <span>///{w3wNormalized}</span>
+                      <span>{`///${w3wNormalized}`}</span>
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   ) : (
