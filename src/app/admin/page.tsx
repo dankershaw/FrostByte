@@ -21,6 +21,8 @@ import {
   datesOverlap,
   calculateCategoryNightsPricing,
   getAvailableUnitsForCategory,
+  calculateVatForNet,
+  getBookingTotalsWithVat,
 } from "@/lib/availability";
 import {
   hasAdminAccess,
@@ -31,6 +33,11 @@ import { BookingDetailModal } from "@/components/BookingDetailModal";
 import { CustomerManager } from "@/components/admin/CustomerManager";
 import { AdminPhoneBookingModal } from "@/components/AdminPhoneBookingModal";
 import { LivePricingSimulatorModal } from "@/components/LivePricingSimulatorModal";
+import {
+  ApplicationSettingsPanel,
+  resolveSettingsSection,
+  SettingsSection,
+} from "@/components/admin/ApplicationSettingsPanel";
 import {
   LayoutDashboard,
   Calendar,
@@ -71,7 +78,8 @@ type AdminTab =
   | "calendar"
   | "fleet"
   | "customers"
-  | "categories";
+  | "categories"
+  | "settings";
 
 const ALL_STATUSES: BookingStatus[] = [
   "Awaiting Deposit & Info",
@@ -108,6 +116,7 @@ export default function AdminDashboardPage() {
     blockouts,
     users,
     premiumDates,
+    vatRate,
     saveBooking,
     deleteBooking,
     saveCategory,
@@ -121,6 +130,8 @@ export default function AdminDashboardPage() {
   } = useFrostByte();
 
   const [activeTab, setActiveTab] = useState<AdminTab>("bookings");
+  const [settingsSection, setSettingsSection] =
+    useState<SettingsSection>("users");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [quickFilter, setQuickFilter] = useState<
     "NONE" | "COLLECTION_DUE" | "OVERDUE" | "NEEDS_UNIT"
@@ -159,23 +170,29 @@ export default function AdminDashboardPage() {
     setTimelineStart(new Date(now - 2 * 86400000).toISOString().split("T")[0]);
     setBlockStart(new Date(now).toISOString().split("T")[0]);
     setBlockEnd(new Date(now + 2 * 86400000).toISOString().split("T")[0]);
-    const tabParam = new URLSearchParams(window.location.search).get("tab");
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    const sectionParam = params.get("section");
     if (
       tabParam === "fleet" ||
       tabParam === "calendar" ||
       tabParam === "bookings" ||
       tabParam === "customers" ||
-      tabParam === "categories"
+      tabParam === "categories" ||
+      tabParam === "settings"
     ) {
       setActiveTab(tabParam);
+      if (tabParam === "settings") {
+        setSettingsSection(resolveSettingsSection(sectionParam));
+      }
     } else if (tabParam === "users") {
       setActiveTab("customers");
     } else if (tabParam === "admins") {
-      router.replace("/settings?section=users");
+      setActiveTab("settings");
+      setSettingsSection("users");
     } else if (tabParam === "coverage") {
-      router.replace("/settings?section=coverage");
-    } else if (tabParam === "settings") {
-      router.replace("/settings");
+      setActiveTab("settings");
+      setSettingsSection("coverage");
     }
   }, [router]);
 
@@ -237,10 +254,10 @@ export default function AdminDashboardPage() {
     const availableFleet = units.filter((u) => u.status === "Available").length;
     const totalRevenue = bookings
       .filter((b) => b.status !== "Cancelled")
-      .reduce((acc, b) => acc + b.totalPrice, 0);
+      .reduce((acc, b) => acc + getBookingTotalsWithVat(b, vatRate).totalPrice, 0);
 
     return { pending, activeHires, availableFleet, totalRevenue };
-  }, [bookings, units]);
+  }, [bookings, units, vatRate]);
 
   const getCollectionUrgency = (bk: Booking) => {
     if (
@@ -730,17 +747,21 @@ export default function AdminDashboardPage() {
             <p className="px-2.5 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
               System &amp; Configuration
             </p>
-            <Link
+            <button
               id="admin-nav-settings"
-              href="/settings"
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-900 hover:text-white transition"
+              type="button"
+              onClick={() => setActiveTab("settings")}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                activeTab === "settings"
+                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
+                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
+              }`}
             >
               <span className="flex items-center gap-2.5">
                 <Settings className="w-4 h-4" />
                 Application Settings
               </span>
-              <ExternalLink className="w-3 h-3 text-slate-500" />
-            </Link>
+            </button>
 
             <p className="px-2.5 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
               Quick Actions
@@ -849,6 +870,8 @@ export default function AdminDashboardPage() {
                 "CoolHire Trailer Categories & Tiered Pricing"}
               {activeTab === "customers" &&
                 "Customer Management & Account Dossiers"}
+              {activeTab === "settings" &&
+                "Application Settings & Global Configuration"}
             </h1>
 
             {/* Compact Inline KPI Pills */}
@@ -1552,7 +1575,7 @@ export default function AdminDashboardPage() {
                             {/* Col 7: Financials & POD Status */}
                             <td className="py-3 px-3 text-right whitespace-nowrap space-y-1">
                               <div className="font-mono font-extrabold text-slate-900 text-sm">
-                                £{bk.totalPrice.toFixed(2)}
+                                £{getBookingTotalsWithVat(bk, vatRate).totalPrice.toFixed(2)}
                               </div>
                               <div className="flex flex-col items-end gap-0.5">
                                 {bk.deliveryProof ? (
@@ -2141,10 +2164,8 @@ export default function AdminDashboardPage() {
               previewCalc && previewCat
                 ? previewCalc.netLineTotal + previewCat.deliveryFee
                 : 0;
-            const previewVat = Number((previewNetWithDelivery * 0.2).toFixed(2));
-            const previewTotalIncVat = Number(
-              (previewNetWithDelivery + previewVat).toFixed(2)
-            );
+            const { vatAmount: previewVat, totalPrice: previewTotalIncVat } =
+              calculateVatForNet(previewNetWithDelivery, vatRate);
 
             const applyPreset = (startDayOfWeek: number, nights: number) => {
               const base = new Date();
@@ -2479,7 +2500,7 @@ export default function AdminDashboardPage() {
                           </div>
                           <div>
                             <span className="text-[10px] uppercase text-slate-500 block">
-                              VAT (20%)
+                              VAT ({vatRate}%)
                             </span>
                             <span className="font-mono font-bold text-slate-900">
                               £{previewVat.toFixed(2)}
@@ -2519,6 +2540,11 @@ export default function AdminDashboardPage() {
               onDeleteCustomer={deleteUserProfile}
               onSelectBooking={setSelectedBookingForModal}
             />
+          )}
+
+          {/* VIEW 6: APPLICATION SETTINGS */}
+          {activeTab === "settings" && (
+            <ApplicationSettingsPanel initialSection={settingsSection} />
           )}
         </div>
       </div>

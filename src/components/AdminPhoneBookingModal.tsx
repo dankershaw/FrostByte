@@ -56,6 +56,7 @@ export function AdminPhoneBookingModal({
     bookings,
     blockouts,
     users,
+    vatRate,
     saveBooking,
     saveUserProfile,
     switchPreviewUser,
@@ -182,7 +183,9 @@ export function AdminPhoneBookingModal({
         dropOffDate,
         pickUpDate,
         categories,
-        Number(adminDiscount) || 0
+        Number(adminDiscount) || 0,
+        [],
+        vatRate
       ),
     [
       requestedTrailers,
@@ -191,6 +194,7 @@ export function AdminPhoneBookingModal({
       pickUpDate,
       categories,
       adminDiscount,
+      vatRate,
     ]
   );
 
@@ -383,6 +387,7 @@ export function AdminPhoneBookingModal({
         priceOverrideNote: priceOverrideNote.trim() || undefined,
         addonsTotal: pricing.addonsTotal,
         deliveryFeeTotal: pricing.deliveryFeeTotal,
+        vatRate: pricing.vatRate,
         vatAmount: pricing.vatAmount,
         totalPrice: pricing.totalPrice,
         depositAmount: pricing.depositAmount,
@@ -1062,7 +1067,7 @@ export function AdminPhoneBookingModal({
                     <span>£{pricing.deliveryFeeTotal.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-sky-100">UK VAT (20%)</span>
+                    <span className="text-sky-100">UK VAT ({vatRate}%)</span>
                     <span>£{pricing.vatAmount.toFixed(2)}</span>
                   </div>
                 </div>

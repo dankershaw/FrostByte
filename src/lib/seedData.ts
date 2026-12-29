@@ -906,16 +906,129 @@ export const DEFAULT_PREMIUM_DATES: PremiumDate[] = [
 ];
 
 export const DEFAULT_COUNTIES: CountyRule[] = [
+  // South West
   { id: "cnty-glos", county: "Gloucestershire", deliver: true, zone: "South West" },
-  { id: "cnty-bristol", county: "Bristol", deliver: true, zone: "South West" },
-  { id: "cnty-somerset", county: "Somerset", deliver: true, zone: "South West" },
-  { id: "cnty-wiltshire", county: "Wiltshire", deliver: true, zone: "South West" },
-  { id: "cnty-oxon", county: "Oxfordshire", deliver: true, zone: "South East" },
-  { id: "cnty-worcs", county: "Worcestershire", deliver: true, zone: "West Midlands" },
-  { id: "cnty-heref", county: "Herefordshire", deliver: true, zone: "West Midlands" },
-  { id: "cnty-berks", county: "Berkshire", deliver: true, zone: "South East" },
-  { id: "cnty-devon", county: "Devon", deliver: true, zone: "South West" },
-  { id: "cnty-london", county: "Greater London", deliver: true, zone: "London" },
-  { id: "cnty-highland", county: "Highland (Scotland)", deliver: false, zone: "Out of Area" },
-  { id: "cnty-ni", county: "Northern Ireland", deliver: false, zone: "Out of Area" },
+  { id: "cnty-bristol", county: "Bristol", deliver: false, zone: "South West" },
+  { id: "cnty-cornwall", county: "Cornwall", deliver: false, zone: "South West" },
+  { id: "cnty-devon", county: "Devon", deliver: false, zone: "South West" },
+  { id: "cnty-dorset", county: "Dorset", deliver: false, zone: "South West" },
+  { id: "cnty-somerset", county: "Somerset", deliver: false, zone: "South West" },
+  { id: "cnty-wiltshire", county: "Wiltshire", deliver: false, zone: "South West" },
+
+  // South East
+  { id: "cnty-berks", county: "Berkshire", deliver: false, zone: "South East" },
+  { id: "cnty-bucks", county: "Buckinghamshire", deliver: false, zone: "South East" },
+  { id: "cnty-e-sussex", county: "East Sussex", deliver: false, zone: "South East" },
+  { id: "cnty-hants", county: "Hampshire", deliver: false, zone: "South East" },
+  { id: "cnty-iow", county: "Isle of Wight", deliver: false, zone: "South East" },
+  { id: "cnty-kent", county: "Kent", deliver: false, zone: "South East" },
+  { id: "cnty-oxon", county: "Oxfordshire", deliver: false, zone: "South East" },
+  { id: "cnty-surrey", county: "Surrey", deliver: false, zone: "South East" },
+  { id: "cnty-w-sussex", county: "West Sussex", deliver: false, zone: "South East" },
+
+  // London
+  { id: "cnty-london", county: "Greater London", deliver: false, zone: "London" },
+  { id: "cnty-city-london", county: "City of London", deliver: false, zone: "London" },
+
+  // East of England
+  { id: "cnty-beds", county: "Bedfordshire", deliver: false, zone: "East of England" },
+  { id: "cnty-cambs", county: "Cambridgeshire", deliver: false, zone: "East of England" },
+  { id: "cnty-essex", county: "Essex", deliver: false, zone: "East of England" },
+  { id: "cnty-herts", county: "Hertfordshire", deliver: false, zone: "East of England" },
+  { id: "cnty-norfolk", county: "Norfolk", deliver: false, zone: "East of England" },
+  { id: "cnty-suffolk", county: "Suffolk", deliver: false, zone: "East of England" },
+
+  // West Midlands
+  { id: "cnty-heref", county: "Herefordshire", deliver: false, zone: "West Midlands" },
+  { id: "cnty-shrops", county: "Shropshire", deliver: false, zone: "West Midlands" },
+  { id: "cnty-staffs", county: "Staffordshire", deliver: false, zone: "West Midlands" },
+  { id: "cnty-warks", county: "Warwickshire", deliver: false, zone: "West Midlands" },
+  { id: "cnty-w-midlands", county: "West Midlands", deliver: false, zone: "West Midlands" },
+  { id: "cnty-worcs", county: "Worcestershire", deliver: false, zone: "West Midlands" },
+
+  // East Midlands
+  { id: "cnty-derbys", county: "Derbyshire", deliver: false, zone: "East Midlands" },
+  { id: "cnty-leics", county: "Leicestershire", deliver: false, zone: "East Midlands" },
+  { id: "cnty-lincs", county: "Lincolnshire", deliver: false, zone: "East Midlands" },
+  { id: "cnty-northants", county: "Northamptonshire", deliver: false, zone: "East Midlands" },
+  { id: "cnty-notts", county: "Nottinghamshire", deliver: false, zone: "East Midlands" },
+  { id: "cnty-rutland", county: "Rutland", deliver: false, zone: "East Midlands" },
+
+  // Yorkshire & the Humber
+  { id: "cnty-e-riding", county: "East Riding of Yorkshire", deliver: false, zone: "Yorkshire & the Humber" },
+  { id: "cnty-n-yorks", county: "North Yorkshire", deliver: false, zone: "Yorkshire & the Humber" },
+  { id: "cnty-s-yorks", county: "South Yorkshire", deliver: false, zone: "Yorkshire & the Humber" },
+  { id: "cnty-w-yorks", county: "West Yorkshire", deliver: false, zone: "Yorkshire & the Humber" },
+
+  // North West
+  { id: "cnty-cheshire", county: "Cheshire", deliver: false, zone: "North West" },
+  { id: "cnty-cumbria", county: "Cumbria", deliver: false, zone: "North West" },
+  { id: "cnty-g-manchester", county: "Greater Manchester", deliver: false, zone: "North West" },
+  { id: "cnty-lancs", county: "Lancashire", deliver: false, zone: "North West" },
+  { id: "cnty-merseyside", county: "Merseyside", deliver: false, zone: "North West" },
+
+  // North East
+  { id: "cnty-durham", county: "County Durham", deliver: false, zone: "North East" },
+  { id: "cnty-northumberland", county: "Northumberland", deliver: false, zone: "North East" },
+  { id: "cnty-tyne-wear", county: "Tyne and Wear", deliver: false, zone: "North East" },
+
+  // Wales
+  { id: "cnty-anglesey", county: "Anglesey", deliver: false, zone: "Wales" },
+  { id: "cnty-blaenau-gwent", county: "Blaenau Gwent", deliver: false, zone: "Wales" },
+  { id: "cnty-bridgend", county: "Bridgend", deliver: false, zone: "Wales" },
+  { id: "cnty-caerphilly", county: "Caerphilly", deliver: false, zone: "Wales" },
+  { id: "cnty-cardiff", county: "Cardiff", deliver: false, zone: "Wales" },
+  { id: "cnty-carmarthenshire", county: "Carmarthenshire", deliver: false, zone: "Wales" },
+  { id: "cnty-ceredigion", county: "Ceredigion", deliver: false, zone: "Wales" },
+  { id: "cnty-conwy", county: "Conwy", deliver: false, zone: "Wales" },
+  { id: "cnty-denbighshire", county: "Denbighshire", deliver: false, zone: "Wales" },
+  { id: "cnty-flintshire", county: "Flintshire", deliver: false, zone: "Wales" },
+  { id: "cnty-gwynedd", county: "Gwynedd", deliver: false, zone: "Wales" },
+  { id: "cnty-merthyr-tydfil", county: "Merthyr Tydfil", deliver: false, zone: "Wales" },
+  { id: "cnty-monmouthshire", county: "Monmouthshire", deliver: false, zone: "Wales" },
+  { id: "cnty-neath-port-talbot", county: "Neath Port Talbot", deliver: false, zone: "Wales" },
+  { id: "cnty-newport", county: "Newport", deliver: false, zone: "Wales" },
+  { id: "cnty-pembrokeshire", county: "Pembrokeshire", deliver: false, zone: "Wales" },
+  { id: "cnty-powys", county: "Powys", deliver: false, zone: "Wales" },
+  { id: "cnty-rhondda-cynon-taf", county: "Rhondda Cynon Taf", deliver: false, zone: "Wales" },
+  { id: "cnty-swansea", county: "Swansea", deliver: false, zone: "Wales" },
+  { id: "cnty-torfaen", county: "Torfaen", deliver: false, zone: "Wales" },
+  { id: "cnty-vale-of-glamorgan", county: "Vale of Glamorgan", deliver: false, zone: "Wales" },
+  { id: "cnty-wrexham", county: "Wrexham", deliver: false, zone: "Wales" },
+
+  // Scotland
+  { id: "cnty-aberdeenshire", county: "Aberdeenshire", deliver: false, zone: "Scotland" },
+  { id: "cnty-angus", county: "Angus", deliver: false, zone: "Scotland" },
+  { id: "cnty-argyll-bute", county: "Argyll and Bute", deliver: false, zone: "Scotland" },
+  { id: "cnty-ayrshire", county: "Ayrshire", deliver: false, zone: "Scotland" },
+  { id: "cnty-clackmannanshire", county: "Clackmannanshire", deliver: false, zone: "Scotland" },
+  { id: "cnty-dumfries-galloway", county: "Dumfries and Galloway", deliver: false, zone: "Scotland" },
+  { id: "cnty-dunbartonshire", county: "Dunbartonshire", deliver: false, zone: "Scotland" },
+  { id: "cnty-dundee", county: "Dundee", deliver: false, zone: "Scotland" },
+  { id: "cnty-east-lothian", county: "East Lothian", deliver: false, zone: "Scotland" },
+  { id: "cnty-edinburgh", county: "Edinburgh", deliver: false, zone: "Scotland" },
+  { id: "cnty-falkirk", county: "Falkirk", deliver: false, zone: "Scotland" },
+  { id: "cnty-fife", county: "Fife", deliver: false, zone: "Scotland" },
+  { id: "cnty-glasgow", county: "Glasgow", deliver: false, zone: "Scotland" },
+  { id: "cnty-highland", county: "Highland (Scotland)", deliver: false, zone: "Scotland" },
+  { id: "cnty-inverclyde", county: "Inverclyde", deliver: false, zone: "Scotland" },
+  { id: "cnty-lanarkshire", county: "Lanarkshire", deliver: false, zone: "Scotland" },
+  { id: "cnty-midlothian", county: "Midlothian", deliver: false, zone: "Scotland" },
+  { id: "cnty-moray", county: "Moray", deliver: false, zone: "Scotland" },
+  { id: "cnty-orkney", county: "Orkney Islands", deliver: false, zone: "Scotland" },
+  { id: "cnty-perth-kinross", county: "Perth and Kinross", deliver: false, zone: "Scotland" },
+  { id: "cnty-renfrewshire", county: "Renfrewshire", deliver: false, zone: "Scotland" },
+  { id: "cnty-scottish-borders", county: "Scottish Borders", deliver: false, zone: "Scotland" },
+  { id: "cnty-shetland", county: "Shetland Islands", deliver: false, zone: "Scotland" },
+  { id: "cnty-stirling", county: "Stirling", deliver: false, zone: "Scotland" },
+  { id: "cnty-west-lothian", county: "West Lothian", deliver: false, zone: "Scotland" },
+  { id: "cnty-western-isles", county: "Western Isles", deliver: false, zone: "Scotland" },
+
+  // Northern Ireland
+  { id: "cnty-antrim", county: "County Antrim", deliver: false, zone: "Northern Ireland" },
+  { id: "cnty-armagh", county: "County Armagh", deliver: false, zone: "Northern Ireland" },
+  { id: "cnty-down", county: "County Down", deliver: false, zone: "Northern Ireland" },
+  { id: "cnty-fermanagh", county: "County Fermanagh", deliver: false, zone: "Northern Ireland" },
+  { id: "cnty-londonderry", county: "County Londonderry", deliver: false, zone: "Northern Ireland" },
+  { id: "cnty-tyrone", county: "County Tyrone", deliver: false, zone: "Northern Ireland" },
 ];

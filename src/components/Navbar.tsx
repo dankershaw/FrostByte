@@ -153,7 +153,7 @@ export function Navbar() {
                   )}
                 </Link>
                 <Link
-                  href="/settings"
+                  href="/admin?tab=settings"
                   className={`px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 ${
                     pathname.startsWith("/settings")
                       ? "bg-[#12458D] text-white shadow-xs"
@@ -262,7 +262,7 @@ export function Navbar() {
               Admin
             </Link>
             <Link
-              href="/settings"
+              href="/admin?tab=settings"
               className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium ${
                 pathname.startsWith("/settings")
                   ? "bg-[#12458D] text-white"

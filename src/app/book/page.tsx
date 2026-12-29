@@ -72,6 +72,7 @@ export default function BookingPage() {
     users,
     premiumDates,
     counties,
+    vatRate,
     saveBooking,
     saveUserProfile,
     switchPreviewUser,
@@ -295,7 +296,8 @@ export default function BookingPage() {
       pickUpDate,
       categories,
       0,
-      premiumDates
+      premiumDates,
+      vatRate
     );
   }, [
     requestedTrailers,
@@ -304,6 +306,7 @@ export default function BookingPage() {
     pickUpDate,
     categories,
     premiumDates,
+    vatRate,
   ]);
 
   const matchedCountyRule = useMemo(() => {
@@ -537,6 +540,7 @@ export default function BookingPage() {
         premiumSurchargeTotal: pricing.premiumSurchargeTotal,
         addonsTotal: pricing.addonsTotal,
         deliveryFeeTotal: pricing.deliveryFeeTotal,
+        vatRate: pricing.vatRate,
         vatAmount: pricing.vatAmount,
         totalPrice: pricing.totalPrice,
         depositTotal: pricing.depositTotal,
@@ -629,7 +633,7 @@ export default function BookingPage() {
             <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-200">
               <div>
                 <p className="text-xs text-slate-500">
-                  Total Hire Estimate (inc. 20% VAT &amp; Delivery)
+                  Total Hire Estimate (inc. {confirmedBooking.vatRate ?? vatRate}% VAT &amp; Delivery)
                 </p>
                 <p className="text-2xl font-bold text-[#12458D]">
                   £{confirmedBooking.totalPrice.toFixed(2)}
@@ -1787,7 +1791,7 @@ export default function BookingPage() {
                 </div>
 
                 <div className="flex justify-between text-slate-600 border-t border-slate-100 pt-2">
-                  <span>UK VAT (20%)</span>
+                  <span>UK VAT ({vatRate}%)</span>
                   <span className="font-medium text-slate-900">
                     £{pricing.vatAmount.toFixed(2)}
                   </span>

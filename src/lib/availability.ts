@@ -353,10 +353,50 @@ export function getAvailableUnitsForCategory(
 }
 
 export const DEFAULT_DEPOSIT_PER_TRAILER = 100;
+export const DEFAULT_VAT_RATE = 20;
+
+export function calculateVatForNet(
+  netBeforeVat: number,
+  vatRate: number = DEFAULT_VAT_RATE
+): { vatRate: number; vatAmount: number; totalPrice: number } {
+  const safeNet = Math.max(0, Number(netBeforeVat) || 0);
+  const safeVatRate = Math.max(
+    0,
+    Math.min(100, Number.isFinite(Number(vatRate)) ? Number(vatRate) : DEFAULT_VAT_RATE)
+  );
+  const vatAmount = Number((safeNet * (safeVatRate / 100)).toFixed(2));
+  const totalPrice = Number((safeNet + vatAmount).toFixed(2));
+  return {
+    vatRate: safeVatRate,
+    vatAmount,
+    totalPrice,
+  };
+}
+
+export function getBookingTotalsWithVat(
+  booking: {
+    subtotalHire: number;
+    discountAmount?: number;
+    adminDiscountAdjustment?: number;
+    addonsTotal: number;
+    deliveryFeeTotal: number;
+  },
+  vatRate: number = DEFAULT_VAT_RATE
+): { vatRate: number; vatAmount: number; totalPrice: number } {
+  const netBeforeVat = Math.max(
+    0,
+    booking.subtotalHire -
+      (booking.discountAmount || 0) -
+      (booking.adminDiscountAdjustment || 0) +
+      booking.addonsTotal +
+      booking.deliveryFeeTotal
+  );
+  return calculateVatForNet(netBeforeVat, vatRate);
+}
 
 /**
  * Calculates full night-based combined pricing breakdown for selected trailers,
- * add-ons, delivery fees, UK VAT (20%), and fixed refundable deposits (VAT-exempt).
+ * add-ons, delivery fees, configurable VAT, and fixed refundable deposits (VAT-exempt).
  */
 export function calculateBookingPricing(
   selectedTrailers: { categoryId: string }[],
@@ -365,7 +405,8 @@ export function calculateBookingPricing(
   pickUpDate: string,
   categories: TrailerCategory[],
   adminDiscountAdjustment = 0,
-  premiumDates: PremiumDate[] = []
+  premiumDates: PremiumDate[] = [],
+  vatRate: number = DEFAULT_VAT_RATE
 ) {
   const hireDays = calculateHireDays(dropOffDate, pickUpDate);
 
@@ -450,8 +491,10 @@ export function calculateBookingPricing(
     0,
     subtotalHire - safeAdminDiscount + addonsTotal + deliveryFeeTotal
   );
-  const vatAmount = Number((netBeforeVat * 0.2).toFixed(2));
-  const totalPrice = Number((netBeforeVat + vatAmount).toFixed(2));
+  const { vatRate: appliedVatRate, vatAmount, totalPrice } = calculateVatForNet(
+    netBeforeVat,
+    vatRate
+  );
   const finalDepositTotal = Number(depositTotal.toFixed(2));
 
   return {
@@ -463,6 +506,7 @@ export function calculateBookingPricing(
     adminDiscountAdjustment: Number(safeAdminDiscount.toFixed(2)),
     addonsTotal: Number(addonsTotal.toFixed(2)),
     deliveryFeeTotal: Number(deliveryFeeTotal.toFixed(2)),
+    vatRate: appliedVatRate,
     vatAmount,
     totalPrice,
     depositAmount: finalDepositTotal,
