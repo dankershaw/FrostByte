@@ -36,6 +36,7 @@ export interface UserProfile {
   driverNotes?: string;
   inviteToken?: string; // Magic/invite login token for admin-created customers
   inviteCreatedAt?: string;
+  photoURL?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -69,6 +70,7 @@ export interface TrailerCategory {
   depositAmount: number; // Fixed refundable security deposit per unit (£, VAT-exempt)
   deliveryFee: number; // Flat delivery & collection fee (£)
   features: string[];
+  images?: UnitImage[];
 }
 
 export type TrailerUnitStatus = "Available" | "On Hire" | "Maintenance" | "Retired";
