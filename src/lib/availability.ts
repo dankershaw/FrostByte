@@ -1,11 +1,25 @@
 import {
   Booking,
+  BookingAddon,
   PremiumDate,
+  StorageTemperatureOption,
   TrailerBlockout,
   TrailerCategory,
   TrailerUnit,
 } from "@/types";
 import { DEFAULT_BOOKING_ADDONS } from "./seedData";
+
+export function normalizeStorageTemperature(
+  temp: string
+): StorageTemperatureOption {
+  if (temp === "+8 / +10c Wine Beer" || temp === "+8 / +10c – Drinks") {
+    return "+8 / +10c – Drinks";
+  }
+  if (temp === "-18c / -21c Frozen") {
+    return "-18c / -21c Frozen";
+  }
+  return "+3 / +5c – Food";
+}
 
 /**
  * Returns the date that is `n` working days (Mon–Fri) after `from`.
@@ -356,7 +370,7 @@ export const DEFAULT_DEPOSIT_PER_TRAILER = 100;
 
 /**
  * Calculates full night-based combined pricing breakdown for selected trailers,
- * add-ons, delivery fees, UK VAT (20%), and fixed refundable deposits (VAT-exempt).
+ * add-ons, delivery fees, Non-Refundable Booking Deposit (subject to 20% VAT), and UK VAT (20%).
  */
 export function calculateBookingPricing(
   selectedTrailers: { categoryId: string }[],
@@ -365,7 +379,8 @@ export function calculateBookingPricing(
   pickUpDate: string,
   categories: TrailerCategory[],
   adminDiscountAdjustment = 0,
-  premiumDates: PremiumDate[] = []
+  premiumDates: PremiumDate[] = [],
+  addonsList: BookingAddon[] = DEFAULT_BOOKING_ADDONS
 ) {
   const hireDays = calculateHireDays(dropOffDate, pickUpDate);
 
@@ -426,7 +441,7 @@ export function calculateBookingPricing(
 
   const addonsBreakdown = selectedAddonIds
     .map((id) => {
-      const addon = DEFAULT_BOOKING_ADDONS.find((a) => a.id === id);
+      const addon = addonsList.find((a) => a.id === id);
       if (!addon) return null;
       const total =
         addon.billingType === "per_day" ? addon.price * hireDays : addon.price;
@@ -446,13 +461,14 @@ export function calculateBookingPricing(
 
   const addonsTotal = addonsBreakdown.reduce((acc, a) => acc + a.total, 0);
   const safeAdminDiscount = Math.max(0, Number(adminDiscountAdjustment) || 0);
+  const finalDepositTotal = Number(depositTotal.toFixed(2));
+  // 20% UK VAT is charged on top of hire, add-ons, delivery, and Non-Refundable Booking Deposit
   const netBeforeVat = Math.max(
     0,
-    subtotalHire - safeAdminDiscount + addonsTotal + deliveryFeeTotal
+    subtotalHire - safeAdminDiscount + addonsTotal + deliveryFeeTotal + finalDepositTotal
   );
   const vatAmount = Number((netBeforeVat * 0.2).toFixed(2));
   const totalPrice = Number((netBeforeVat + vatAmount).toFixed(2));
-  const finalDepositTotal = Number(depositTotal.toFixed(2));
 
   return {
     hireDays,

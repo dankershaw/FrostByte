@@ -31,9 +31,12 @@ export function Navbar() {
     (b) => b.status === "Pending Approval" || b.status === "Change Requested"
   ).length;
 
-  if (pathname.startsWith("/admin")) {
+  if (pathname.startsWith("/admin") || pathname.startsWith("/embed")) {
     return null;
   }
+
+  const isBookPage = pathname === "/book" || pathname.startsWith("/book/");
+  const showAdminTopBar = !isBookPage || hasAdminAccess(currentUser);
 
   const handleQuickPersona = (uid: string, targetPath: string) => {
     const found = users.find((u) => u.uid === uid);
@@ -46,51 +49,53 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md">
       {/* Top Status & Admin Quick Bar */}
-      <div className="bg-[#0B2B5B] text-white text-xs py-1.5 px-4">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 font-medium text-sky-200">
-              <Database className="w-3.5 h-3.5 text-sky-400" />
-              Firebase Project:{" "}
-              <strong className="text-white">frostbyte-prod</strong>
-            </span>
-            <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                firestoreConnected
-                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
-                  : "bg-amber-500/20 text-amber-200 border border-amber-400/30"
-              }`}
-            >
+      {showAdminTopBar && (
+        <div className="bg-[#0B2B5B] text-white text-xs py-1.5 px-4">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 font-medium text-sky-200">
+                <Database className="w-3.5 h-3.5 text-sky-400" />
+                Firebase Project:{" "}
+                <strong className="text-white">frostbyte-prod</strong>
+              </span>
               <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  firestoreConnected ? "bg-emerald-400" : "bg-amber-400"
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                  firestoreConnected
+                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
+                    : "bg-amber-500/20 text-amber-200 border border-amber-400/30"
                 }`}
-              />
-              {firestoreConnected ? "Firestore Connected" : "Local Sync Active"}
-            </span>
-          </div>
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    firestoreConnected ? "bg-emerald-400" : "bg-amber-400"
+                  }`}
+                />
+                {firestoreConnected ? "Firestore Connected" : "Local Sync Active"}
+              </span>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              id="quick-switch-admin"
-              type="button"
-              onClick={() => handleQuickPersona("admin-dan-kershaw", "/admin")}
-              className={`px-2.5 py-0.5 rounded text-xs font-medium transition flex items-center gap-1 ${
-                pathname.startsWith("/admin")
-                  ? "bg-sky-400 text-slate-950 font-semibold"
-                  : "bg-white/10 hover:bg-white/20 text-white"
-              }`}
-            >
-              Admin Console (Dan)
-              {pendingCount > 0 && (
-                <span className="bg-amber-400 text-slate-950 px-1.5 rounded-full text-[10px] font-bold">
-                  {pendingCount}
-                </span>
-              )}
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                id="quick-switch-admin"
+                type="button"
+                onClick={() => handleQuickPersona("admin-dan-kershaw", "/admin")}
+                className={`px-2.5 py-0.5 rounded text-xs font-medium transition flex items-center gap-1 ${
+                  pathname.startsWith("/admin")
+                    ? "bg-sky-400 text-slate-950 font-semibold"
+                    : "bg-white/10 hover:bg-white/20 text-white"
+                }`}
+              >
+                Admin Console (Dan)
+                {pendingCount > 0 && (
+                  <span className="bg-amber-400 text-slate-950 px-1.5 rounded-full text-[10px] font-bold">
+                    {pendingCount}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Main Navigation */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">

@@ -3,7 +3,7 @@
 import React, { useEffect } from "react";
 import { Booking, PaymentStatus, ProofOfOperation } from "@/types";
 import { useFrostByte } from "@/context/FrostByteContext";
-import { normalizeWhat3Words } from "@/lib/availability";
+import { normalizeStorageTemperature, normalizeWhat3Words } from "@/lib/availability";
 import { hasAdminAccess } from "@/lib/roles";
 import {
   X,
@@ -246,7 +246,7 @@ export function BookingDetailModal({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 mt-1 text-xs font-semibold text-red-600 hover:underline"
                   >
-                    <span>///{w3wNormalized}</span>
+                    <span>{`///${w3wNormalized}`}</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 )}
@@ -362,7 +362,7 @@ export function BookingDetailModal({
                       <td className="py-3 px-4">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-[#12458D] border border-sky-200 font-medium">
                           <ThermometerSnowflake className="w-3.5 h-3.5" />
-                          {tr.storageTemperature}
+                          {normalizeStorageTemperature(tr.storageTemperature)}
                         </span>
                       </td>
                       <td className="py-3 px-4">
@@ -497,13 +497,13 @@ export function BookingDetailModal({
                 {(booking.depositAmount ?? booking.depositTotal ?? 0) > 0 && (
                   <div className="flex justify-between items-center pt-1.5 border-t border-slate-200">
                     <span className="text-slate-600 font-semibold">
-                      Deposit (£
+                      Non-Refundable Booking Deposit (£
                       {(
                         booking.depositAmount ??
                         booking.depositTotal ??
                         0
                       ).toFixed(2)}
-                      {" · VAT-exempt"})
+                      {" · subject to 20% VAT"})
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded font-bold text-[11px] ${

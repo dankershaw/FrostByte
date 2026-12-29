@@ -7,6 +7,8 @@ import {
   TrailerBlockout,
   PremiumDate,
   CountyRule,
+  SiteQuestion,
+  PublicBookingSettings,
 } from "@/types";
 
 export const DEFAULT_TRAILER_CATEGORIES: TrailerCategory[] = [
@@ -25,7 +27,7 @@ export const DEFAULT_TRAILER_CATEGORIES: TrailerCategory[] = [
     powerRequirement: "13A Standard UK Domestic Plug or 16A C-Form (230V)",
     supportedTemperatures: [
       "+3 / +5c – Food",
-      "+8 / +10c Wine Beer",
+      "+8 / +10c – Drinks",
       "-18c / -21c Frozen",
     ],
     dailyRate: 115,
@@ -56,7 +58,7 @@ export const DEFAULT_TRAILER_CATEGORIES: TrailerCategory[] = [
     powerRequirement: "13A Standard UK Plug or 16A C-Form (230V)",
     supportedTemperatures: [
       "+3 / +5c – Food",
-      "+8 / +10c Wine Beer",
+      "+8 / +10c – Drinks",
       "-18c / -21c Frozen",
     ],
     dailyRate: 105,
@@ -87,7 +89,7 @@ export const DEFAULT_TRAILER_CATEGORIES: TrailerCategory[] = [
     powerRequirement: "13A Standard UK Plug or 16A C-Form (230V)",
     supportedTemperatures: [
       "+3 / +5c – Food",
-      "+8 / +10c Wine Beer",
+      "+8 / +10c – Drinks",
       "-18c / -21c Frozen",
     ],
     dailyRate: 115,
@@ -118,7 +120,7 @@ export const DEFAULT_TRAILER_CATEGORIES: TrailerCategory[] = [
     powerRequirement: "16A C-Form Commando or 13A Adapter (230V)",
     supportedTemperatures: [
       "+3 / +5c – Food",
-      "+8 / +10c Wine Beer",
+      "+8 / +10c – Drinks",
       "-18c / -21c Frozen",
     ],
     dailyRate: 135,
@@ -149,7 +151,7 @@ export const DEFAULT_TRAILER_CATEGORIES: TrailerCategory[] = [
     powerRequirement: "16A C-Form Commando or 13A Adapter (230V)",
     supportedTemperatures: [
       "+3 / +5c – Food",
-      "+8 / +10c Wine Beer",
+      "+8 / +10c – Drinks",
       "-18c / -21c Frozen",
     ],
     dailyRate: 145,
@@ -180,7 +182,7 @@ export const DEFAULT_TRAILER_CATEGORIES: TrailerCategory[] = [
     powerRequirement: "16A C-Form (230V) or 6kVA+ Generator",
     supportedTemperatures: [
       "+3 / +5c – Food",
-      "+8 / +10c Wine Beer",
+      "+8 / +10c – Drinks",
       "-18c / -21c Frozen",
     ],
     dailyRate: 165,
@@ -211,7 +213,7 @@ export const DEFAULT_TRAILER_CATEGORIES: TrailerCategory[] = [
     powerRequirement: "16A C-Form (230V) or 6kVA+ Generator",
     supportedTemperatures: [
       "+3 / +5c – Food",
-      "+8 / +10c Wine Beer",
+      "+8 / +10c – Drinks",
       "-18c / -21c Frozen",
     ],
     dailyRate: 175,
@@ -263,7 +265,7 @@ export const DEFAULT_TRAILER_UNITS: TrailerUnit[] = [
     serialNumber: "CH-EWS-2402",
     registrationPlate: "CH24 WED",
     status: "Available",
-    currentTempSetting: "+8 / +10c Wine Beer",
+    currentTempSetting: "+8 / +10c – Drinks",
     notes: "Includes wine crate dividers",
     lastServicedDate: "2026-11-01",
     length: "2.4m",
@@ -287,7 +289,7 @@ export const DEFAULT_TRAILER_UNITS: TrailerUnit[] = [
     serialNumber: "CH-SMU-2501",
     registrationPlate: "FB23 SMU",
     status: "Available",
-    currentTempSetting: "+8 / +10c Wine Beer",
+    currentTempSetting: "+8 / +10c – Drinks",
     lastServicedDate: "2026-10-20",
     length: "2.5m",
     width: "1.55m",
@@ -355,7 +357,7 @@ export const DEFAULT_TRAILER_UNITS: TrailerUnit[] = [
     serialNumber: "CH-MDU-3301",
     registrationPlate: "FB24 MDU",
     status: "Available",
-    currentTempSetting: "+8 / +10c Wine Beer",
+    currentTempSetting: "+8 / +10c – Drinks",
     lastServicedDate: "2026-10-12",
     length: "3.3m",
     width: "1.7m",
@@ -465,26 +467,38 @@ export const DEFAULT_BOOKING_ADDONS: BookingAddon[] = [
   {
     id: "addon-13a-adapter",
     name: "16A to 13A Domestic Plug Fly-Lead Adapter",
+    description: "Allows connection to a standard 13A UK domestic wall socket.",
     price: 15,
     billingType: "flat",
+    enabled: true,
+    sortOrder: 1,
   },
   {
     id: "addon-25m-extension",
     name: "Extra 25m Heavy-Duty Weatherproof Power Lead",
+    description: "Additional 25m IP44 weatherproof extension cable for distant power points.",
     price: 25,
     billingType: "flat",
+    enabled: true,
+    sortOrder: 2,
   },
   {
     id: "addon-generator-6kva",
     name: "Silenced 6.5kVA Event Generator (Excl. Fuel)",
+    description: "Low-noise portable generator for off-grid sites without mains power.",
     price: 65,
     billingType: "per_day",
+    enabled: true,
+    sortOrder: 3,
   },
   {
     id: "addon-loading-ramp",
     name: "Non-Slip Aluminium Sack-Truck Loading Ramp",
+    description: "Heavy-duty folding ramp for wheeled trolleys, kegs, and sack trucks.",
     price: 30,
     billingType: "flat",
+    enabled: true,
+    sortOrder: 4,
   },
 ];
 
@@ -751,7 +765,7 @@ export function getInitialDemoBookings(nowMs = BASE_REF_MS): Booking[] {
           itemId: "item-2a",
           categoryId: "cat-medium-unshelved",
           categoryName: "Medium (Un shelved)",
-          storageTemperature: "+8 / +10c Wine Beer",
+          storageTemperature: "+8 / +10c – Drinks",
           allocatedUnitId: "unit-fb-301",
           allocatedUnitCode: "FB-301",
           dailyRate: 135,
@@ -919,3 +933,66 @@ export const DEFAULT_COUNTIES: CountyRule[] = [
   { id: "cnty-highland", county: "Highland (Scotland)", deliver: false, zone: "Out of Area" },
   { id: "cnty-ni", county: "Northern Ireland", deliver: false, zone: "Out of Area" },
 ];
+
+export const DEFAULT_SITE_QUESTIONS: SiteQuestion[] = [
+  {
+    id: "sq-location-access",
+    label: "Trailer Location - Access",
+    type: "radio",
+    options: ["Easy", "Not so Easy", "Secured"],
+    required: true,
+    enabled: true,
+    sortOrder: 1,
+    legacyFieldKey: "locationAccess",
+  },
+  {
+    id: "sq-surface-type",
+    label: "Trailer Location - Surface Type",
+    type: "radio",
+    options: ["Field", "Gravel", "Hard Standing"],
+    required: true,
+    enabled: true,
+    sortOrder: 2,
+    legacyFieldKey: "surfaceType",
+  },
+  {
+    id: "sq-surface-level",
+    label: "Trailer Location - Surface Level",
+    type: "radio",
+    options: ["Flat", "Slightly Sloped", "Hill"],
+    required: true,
+    enabled: true,
+    sortOrder: 3,
+    helpText: "Notice: We cannot guarantee level trailer if surface is too uneven.",
+    legacyFieldKey: "surfaceLevel",
+  },
+  {
+    id: "sq-assistance-available",
+    label: "Assistance available to position trailer",
+    type: "radio",
+    options: ["Yes", "No"],
+    required: true,
+    enabled: true,
+    sortOrder: 4,
+    legacyFieldKey: "assistanceAvailable",
+  },
+  {
+    id: "sq-additional-comments",
+    label: "Additional Comments / Special Requests",
+    type: "textarea",
+    required: false,
+    enabled: true,
+    sortOrder: 5,
+    helpText:
+      "Gate codes, narrow lane warnings, distance to 13A/16A power socket, marquee positioning instructions...",
+    legacyFieldKey: "additionalComments",
+  },
+];
+
+export const DEFAULT_PUBLIC_BOOKING_SETTINGS: PublicBookingSettings = {
+  publicBookingEnabled: true,
+  disabledTitle: "Online Bookings Temporarily Paused",
+  disabledMessage:
+    "We are currently taking bookings by phone or email only. Please contact our team and we will be happy to arrange your refrigerated trailer hire.",
+  allowedEmbedOrigins: [],
+};

@@ -13,7 +13,6 @@ import {
   calculateBookingPricing,
   getAvailableUnitsForCategory,
 } from "@/lib/availability";
-import { DEFAULT_BOOKING_ADDONS } from "@/lib/seedData";
 import {
   X,
   PhoneCall,
@@ -39,7 +38,7 @@ interface AdminPhoneBookingModalProps {
 
 const STORAGE_TEMPS: StorageTemperatureOption[] = [
   "+3 / +5c – Food",
-  "+8 / +10c Wine Beer",
+  "+8 / +10c – Drinks",
   "-18c / -21c Frozen",
 ];
 
@@ -54,6 +53,8 @@ export function AdminPhoneBookingModal({
     bookings,
     blockouts,
     users,
+    addons,
+    premiumDates,
     saveBooking,
     saveUserProfile,
     switchPreviewUser,
@@ -80,10 +81,12 @@ export function AdminPhoneBookingModal({
   const [eventDate, setEventDate] = useState("2026-12-04");
 
   React.useEffect(() => {
-    const now = Date.now();
-    setDropOffDate(new Date(now + 3 * 86400000).toISOString().split("T")[0]);
-    setEventDate(new Date(now + 4 * 86400000).toISOString().split("T")[0]);
-    setPickUpDate(new Date(now + 6 * 86400000).toISOString().split("T")[0]);
+    queueMicrotask(() => {
+      const now = Date.now();
+      setDropOffDate(new Date(now + 3 * 86400000).toISOString().split("T")[0]);
+      setEventDate(new Date(now + 4 * 86400000).toISOString().split("T")[0]);
+      setPickUpDate(new Date(now + 6 * 86400000).toISOString().split("T")[0]);
+    });
   }, []);
 
   const [requestedTrailers, setRequestedTrailers] = useState<
@@ -171,6 +174,14 @@ export function AdminPhoneBookingModal({
     (t) => t.allocatedUnit !== null
   );
 
+  const enabledAddons = useMemo(
+    () =>
+      [...addons]
+        .filter((a) => a.enabled)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [addons]
+  );
+
   const pricing = useMemo(
     () =>
       calculateBookingPricing(
@@ -179,7 +190,9 @@ export function AdminPhoneBookingModal({
         dropOffDate,
         pickUpDate,
         categories,
-        Number(adminDiscount) || 0
+        Number(adminDiscount) || 0,
+        premiumDates,
+        addons
       ),
     [
       requestedTrailers,
@@ -188,6 +201,8 @@ export function AdminPhoneBookingModal({
       pickUpDate,
       categories,
       adminDiscount,
+      premiumDates,
+      addons,
     ]
   );
 
@@ -857,7 +872,7 @@ export function AdminPhoneBookingModal({
                   Optional Hire Add-Ons
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {DEFAULT_BOOKING_ADDONS.map((addon) => {
+                  {enabledAddons.map((addon) => {
                     const checked = selectedAddonIds.includes(addon.id);
                     return (
                       <label
@@ -1028,10 +1043,10 @@ export function AdminPhoneBookingModal({
                 <div className="bg-white/10 rounded-xl p-3 flex items-center justify-between">
                   <div>
                     <p className="text-xs font-bold text-sky-200">
-                      Deposit Due to Confirm
+                      Non-Refundable Booking Deposit Due
                     </p>
                     <p className="text-[11px] text-sky-100">
-                      £100 per trailer • Remaining balance: £
+                      Subject to 20% UK VAT • Remaining balance: £
                       {Math.max(
                         0,
                         pricing.totalPrice - pricing.depositAmount

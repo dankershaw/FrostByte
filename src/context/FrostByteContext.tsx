@@ -9,6 +9,7 @@ import {
   deleteDoc,
   writeBatch,
   getDocs,
+  getDoc,
 } from "firebase/firestore";
 import {
   onAuthStateChanged,
@@ -21,9 +22,13 @@ import {
 import { auth, db, googleProvider, isSuperAdminEmail } from "@/lib/firebase";
 import {
   Booking,
+  BookingAddon,
   BookingAuditEntry,
   CountyRule,
   PremiumDate,
+  PublicBookingSettings,
+  QuoteEnquiry,
+  SiteQuestion,
   TrailerBlockout,
   TrailerCategory,
   TrailerUnit,
@@ -36,6 +41,9 @@ import {
   DEFAULT_DRIVERS_AND_USERS,
   DEFAULT_PREMIUM_DATES,
   DEFAULT_COUNTIES,
+  DEFAULT_BOOKING_ADDONS,
+  DEFAULT_SITE_QUESTIONS,
+  DEFAULT_PUBLIC_BOOKING_SETTINGS,
   getInitialDemoBookings,
   getInitialDemoBlockouts,
 } from "@/lib/seedData";
@@ -51,6 +59,10 @@ export interface FrostByteExportPayload {
     users: UserProfile[];
     premiumDates: PremiumDate[];
     counties: CountyRule[];
+    addons?: BookingAddon[];
+    siteQuestions?: SiteQuestion[];
+    publicBookingSettings?: PublicBookingSettings;
+    quoteEnquiries?: QuoteEnquiry[];
   };
 }
 
@@ -69,6 +81,10 @@ interface FrostByteContextType {
   users: UserProfile[];
   premiumDates: PremiumDate[];
   counties: CountyRule[];
+  addons: BookingAddon[];
+  siteQuestions: SiteQuestion[];
+  publicBookingSettings: PublicBookingSettings;
+  quoteEnquiries: QuoteEnquiry[];
 
   // Auth & Quick Persona Switcher
   loginWithEmail: (email: string, pass: string) => Promise<void>;
@@ -96,6 +112,13 @@ interface FrostByteContextType {
   deletePremiumDate: (id: string) => Promise<void>;
   saveCounty: (county: CountyRule) => Promise<void>;
   deleteCounty: (id: string) => Promise<void>;
+  saveAddon: (addon: BookingAddon) => Promise<void>;
+  deleteAddon: (id: string) => Promise<void>;
+  saveSiteQuestion: (q: SiteQuestion) => Promise<void>;
+  deleteSiteQuestion: (id: string) => Promise<void>;
+  savePublicBookingSettings: (s: PublicBookingSettings) => Promise<void>;
+  saveQuoteEnquiry: (q: QuoteEnquiry) => Promise<void>;
+  deleteQuoteEnquiry: (id: string) => Promise<void>;
   exportAllData: () => FrostByteExportPayload;
   importAllData: (payload: FrostByteExportPayload) => Promise<void>;
   reseedDefaultData: () => Promise<void>;
@@ -113,6 +136,10 @@ const LS_KEYS = {
   USERS: "fb_users_v1",
   PREMIUM_DATES: "fb_premium_dates_v1",
   COUNTIES: "fb_counties_v1",
+  ADDONS: "fb_addons_v1",
+  SITE_QUESTIONS: "fb_site_questions_v1",
+  PUBLIC_BOOKING_SETTINGS: "fb_public_booking_settings_v1",
+  QUOTE_ENQUIRIES: "fb_quote_enquiries_v1",
   PREVIEW_UID: "fb_preview_uid_v1",
 };
 
@@ -154,39 +181,61 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     DEFAULT_PREMIUM_DATES
   );
   const [counties, setCounties] = useState<CountyRule[]>(DEFAULT_COUNTIES);
+  const [addons, setAddons] = useState<BookingAddon[]>(DEFAULT_BOOKING_ADDONS);
+  const [siteQuestions, setSiteQuestions] = useState<SiteQuestion[]>(
+    DEFAULT_SITE_QUESTIONS
+  );
+  const [publicBookingSettings, setPublicBookingSettings] =
+    useState<PublicBookingSettings>(DEFAULT_PUBLIC_BOOKING_SETTINGS);
+  const [quoteEnquiries, setQuoteEnquiries] = useState<QuoteEnquiry[]>([]);
 
   // Load local storage cache first for instant zero-latency UI, or refresh demo dates to client Date.now()
   useEffect(() => {
-    try {
-      const now = Date.now();
-      const c = localStorage.getItem(LS_KEYS.CATEGORIES);
-      if (c) {
-        const parsed = JSON.parse(c) as (Partial<TrailerCategory> & { id: string })[];
-        setCategories(parsed.map(normalizeCategory));
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const now = Date.now();
+        const c = localStorage.getItem(LS_KEYS.CATEGORIES);
+        if (c) {
+          const parsed = JSON.parse(c) as (Partial<TrailerCategory> & { id: string })[];
+          setCategories(parsed.map(normalizeCategory));
+        }
+        const u = localStorage.getItem(LS_KEYS.UNITS);
+        if (u) setUnits(JSON.parse(u));
+        const b = localStorage.getItem(LS_KEYS.BOOKINGS);
+        if (b) {
+          setBookings(JSON.parse(b));
+        } else {
+          setBookings(getInitialDemoBookings(now));
+        }
+        const bl = localStorage.getItem(LS_KEYS.BLOCKOUTS);
+        if (bl) {
+          setBlockouts(JSON.parse(bl));
+        } else {
+          setBlockouts(getInitialDemoBlockouts(now));
+        }
+        const us = localStorage.getItem(LS_KEYS.USERS);
+        if (us) setUsers(JSON.parse(us));
+        const pd = localStorage.getItem(LS_KEYS.PREMIUM_DATES);
+        if (pd) setPremiumDates(JSON.parse(pd));
+        const ct = localStorage.getItem(LS_KEYS.COUNTIES);
+        if (ct) setCounties(JSON.parse(ct));
+        const ad = localStorage.getItem(LS_KEYS.ADDONS);
+        if (ad) setAddons(JSON.parse(ad));
+        const sq = localStorage.getItem(LS_KEYS.SITE_QUESTIONS);
+        if (sq) setSiteQuestions(JSON.parse(sq));
+        const pbs = localStorage.getItem(LS_KEYS.PUBLIC_BOOKING_SETTINGS);
+        if (pbs) setPublicBookingSettings(JSON.parse(pbs));
+        const qe = localStorage.getItem(LS_KEYS.QUOTE_ENQUIRIES);
+        if (qe) setQuoteEnquiries(JSON.parse(qe));
+      } catch {
+        // ignore local storage parse issue
       }
-      const u = localStorage.getItem(LS_KEYS.UNITS);
-      if (u) setUnits(JSON.parse(u));
-      const b = localStorage.getItem(LS_KEYS.BOOKINGS);
-      if (b) {
-        setBookings(JSON.parse(b));
-      } else {
-        setBookings(getInitialDemoBookings(now));
-      }
-      const bl = localStorage.getItem(LS_KEYS.BLOCKOUTS);
-      if (bl) {
-        setBlockouts(JSON.parse(bl));
-      } else {
-        setBlockouts(getInitialDemoBlockouts(now));
-      }
-      const us = localStorage.getItem(LS_KEYS.USERS);
-      if (us) setUsers(JSON.parse(us));
-      const pd = localStorage.getItem(LS_KEYS.PREMIUM_DATES);
-      if (pd) setPremiumDates(JSON.parse(pd));
-      const ct = localStorage.getItem(LS_KEYS.COUNTIES);
-      if (ct) setCounties(JSON.parse(ct));
-    } catch {
-      // ignore local storage parse issue
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Seed Firestore automatically if empty
@@ -216,7 +265,44 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         DEFAULT_COUNTIES.forEach((ct) => {
           batch.set(doc(db, "counties", ct.id), ct);
         });
+        DEFAULT_BOOKING_ADDONS.forEach((ad) => {
+          batch.set(doc(db, "bookingAddons", ad.id), ad);
+        });
+        DEFAULT_SITE_QUESTIONS.forEach((sq) => {
+          batch.set(doc(db, "siteQuestions", sq.id), sq);
+        });
+        batch.set(
+          doc(db, "appSettings", "publicBooking"),
+          DEFAULT_PUBLIC_BOOKING_SETTINGS
+        );
         await batch.commit();
+      } else {
+        // Ensure newer collections/docs are seeded even on existing databases
+        const [addonsSnap, sqSnap, pbsSnap] = await Promise.all([
+          getDocs(collection(db, "bookingAddons")),
+          getDocs(collection(db, "siteQuestions")),
+          getDoc(doc(db, "appSettings", "publicBooking")),
+        ]);
+        if (addonsSnap.empty || sqSnap.empty || !pbsSnap.exists()) {
+          const batch = writeBatch(db);
+          if (addonsSnap.empty) {
+            DEFAULT_BOOKING_ADDONS.forEach((ad) => {
+              batch.set(doc(db, "bookingAddons", ad.id), ad);
+            });
+          }
+          if (sqSnap.empty) {
+            DEFAULT_SITE_QUESTIONS.forEach((sq) => {
+              batch.set(doc(db, "siteQuestions", sq.id), sq);
+            });
+          }
+          if (!pbsSnap.exists()) {
+            batch.set(
+              doc(db, "appSettings", "publicBooking"),
+              DEFAULT_PUBLIC_BOOKING_SETTINGS
+            );
+          }
+          await batch.commit();
+        }
       }
       setFirestoreConnected(true);
       setFirestoreError(null);
@@ -229,7 +315,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
 
   // Real-time Firestore Subscriptions
   useEffect(() => {
-    seedFirestoreIfNeeded();
+    void Promise.resolve().then(() => seedFirestoreIfNeeded());
 
     const unsubCats = onSnapshot(
       collection(db, "trailerCategories"),
@@ -326,6 +412,61 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       () => {}
     );
 
+    const unsubAddons = onSnapshot(
+      collection(db, "bookingAddons"),
+      (snap) => {
+        if (!snap.empty) {
+          const list = snap.docs
+            .map((d) => d.data() as BookingAddon)
+            .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+          setAddons(list);
+          localStorage.setItem(LS_KEYS.ADDONS, JSON.stringify(list));
+        }
+      },
+      () => {}
+    );
+
+    const unsubSiteQuestions = onSnapshot(
+      collection(db, "siteQuestions"),
+      (snap) => {
+        if (!snap.empty) {
+          const list = snap.docs
+            .map((d) => d.data() as SiteQuestion)
+            .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+          setSiteQuestions(list);
+          localStorage.setItem(LS_KEYS.SITE_QUESTIONS, JSON.stringify(list));
+        }
+      },
+      () => {}
+    );
+
+    const unsubPublicBookingSettings = onSnapshot(
+      doc(db, "appSettings", "publicBooking"),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as PublicBookingSettings;
+          setPublicBookingSettings(data);
+          localStorage.setItem(
+            LS_KEYS.PUBLIC_BOOKING_SETTINGS,
+            JSON.stringify(data)
+          );
+        }
+      },
+      () => {}
+    );
+
+    const unsubQuoteEnquiries = onSnapshot(
+      collection(db, "quoteEnquiries"),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as QuoteEnquiry)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        setQuoteEnquiries(list);
+        localStorage.setItem(LS_KEYS.QUOTE_ENQUIRIES, JSON.stringify(list));
+      },
+      () => {}
+    );
+
     return () => {
       unsubCats();
       unsubUnits();
@@ -334,6 +475,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       unsubUsers();
       unsubPremiumDates();
       unsubCounties();
+      unsubAddons();
+      unsubSiteQuestions();
+      unsubPublicBookingSettings();
+      unsubQuoteEnquiries();
     };
   }, []);
 
@@ -817,6 +962,116 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const saveAddon = async (addon: BookingAddon) => {
+    const clean = stripUndefined(addon);
+    setAddons((prev) => {
+      const idx = prev.findIndex((a) => a.id === clean.id);
+      const next = (
+        idx >= 0
+          ? prev.map((a) => (a.id === clean.id ? clean : a))
+          : [...prev, clean]
+      ).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      localStorage.setItem(LS_KEYS.ADDONS, JSON.stringify(next));
+      return next;
+    });
+    try {
+      await setDoc(doc(db, "bookingAddons", clean.id), clean);
+    } catch (err) {
+      console.warn("Firestore saveAddon fallback:", err);
+    }
+  };
+
+  const deleteAddon = async (id: string) => {
+    setAddons((prev) => {
+      const next = prev.filter((a) => a.id !== id);
+      localStorage.setItem(LS_KEYS.ADDONS, JSON.stringify(next));
+      return next;
+    });
+    try {
+      await deleteDoc(doc(db, "bookingAddons", id));
+    } catch (err) {
+      console.warn("Firestore deleteAddon fallback:", err);
+    }
+  };
+
+  const saveSiteQuestion = async (q: SiteQuestion) => {
+    const clean = stripUndefined(q);
+    setSiteQuestions((prev) => {
+      const idx = prev.findIndex((item) => item.id === clean.id);
+      const next = (
+        idx >= 0
+          ? prev.map((item) => (item.id === clean.id ? clean : item))
+          : [...prev, clean]
+      ).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      localStorage.setItem(LS_KEYS.SITE_QUESTIONS, JSON.stringify(next));
+      return next;
+    });
+    try {
+      await setDoc(doc(db, "siteQuestions", clean.id), clean);
+    } catch (err) {
+      console.warn("Firestore saveSiteQuestion fallback:", err);
+    }
+  };
+
+  const deleteSiteQuestion = async (id: string) => {
+    setSiteQuestions((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      localStorage.setItem(LS_KEYS.SITE_QUESTIONS, JSON.stringify(next));
+      return next;
+    });
+    try {
+      await deleteDoc(doc(db, "siteQuestions", id));
+    } catch (err) {
+      console.warn("Firestore deleteSiteQuestion fallback:", err);
+    }
+  };
+
+  const savePublicBookingSettings = async (s: PublicBookingSettings) => {
+    const clean = stripUndefined(s);
+    setPublicBookingSettings(clean);
+    localStorage.setItem(LS_KEYS.PUBLIC_BOOKING_SETTINGS, JSON.stringify(clean));
+    try {
+      await setDoc(doc(db, "appSettings", "publicBooking"), clean);
+    } catch (err) {
+      console.warn("Firestore savePublicBookingSettings fallback:", err);
+    }
+  };
+
+  const saveQuoteEnquiry = async (q: QuoteEnquiry) => {
+    const clean = stripUndefined({
+      ...q,
+      updatedAt: new Date().toISOString(),
+    });
+    setQuoteEnquiries((prev) => {
+      const idx = prev.findIndex((item) => item.id === clean.id);
+      const next = (
+        idx >= 0
+          ? prev.map((item) => (item.id === clean.id ? clean : item))
+          : [clean, ...prev]
+      ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      localStorage.setItem(LS_KEYS.QUOTE_ENQUIRIES, JSON.stringify(next));
+      return next;
+    });
+    try {
+      await setDoc(doc(db, "quoteEnquiries", clean.id), clean);
+    } catch (err) {
+      console.warn("Firestore saveQuoteEnquiry fallback:", err);
+    }
+  };
+
+  const deleteQuoteEnquiry = async (id: string) => {
+    setQuoteEnquiries((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      localStorage.setItem(LS_KEYS.QUOTE_ENQUIRIES, JSON.stringify(next));
+      return next;
+    });
+    try {
+      await deleteDoc(doc(db, "quoteEnquiries", id));
+    } catch (err) {
+      console.warn("Firestore deleteQuoteEnquiry fallback:", err);
+    }
+  };
+
   const exportAllData = (): FrostByteExportPayload => ({
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -828,6 +1083,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       users,
       premiumDates,
       counties,
+      addons,
+      siteQuestions,
+      publicBookingSettings,
+      quoteEnquiries,
     },
   });
 
@@ -862,6 +1121,31 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       setCounties(d.counties);
       localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(d.counties));
     }
+    if (Array.isArray(d.addons)) {
+      setAddons(d.addons);
+      localStorage.setItem(LS_KEYS.ADDONS, JSON.stringify(d.addons));
+    }
+    if (Array.isArray(d.siteQuestions)) {
+      setSiteQuestions(d.siteQuestions);
+      localStorage.setItem(
+        LS_KEYS.SITE_QUESTIONS,
+        JSON.stringify(d.siteQuestions)
+      );
+    }
+    if (d.publicBookingSettings) {
+      setPublicBookingSettings(d.publicBookingSettings);
+      localStorage.setItem(
+        LS_KEYS.PUBLIC_BOOKING_SETTINGS,
+        JSON.stringify(d.publicBookingSettings)
+      );
+    }
+    if (Array.isArray(d.quoteEnquiries)) {
+      setQuoteEnquiries(d.quoteEnquiries);
+      localStorage.setItem(
+        LS_KEYS.QUOTE_ENQUIRIES,
+        JSON.stringify(d.quoteEnquiries)
+      );
+    }
 
     try {
       const batch = writeBatch(db);
@@ -886,6 +1170,21 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       d.counties?.forEach((ct) =>
         batch.set(doc(db, "counties", ct.id), stripUndefined(ct))
       );
+      d.addons?.forEach((ad) =>
+        batch.set(doc(db, "bookingAddons", ad.id), stripUndefined(ad))
+      );
+      d.siteQuestions?.forEach((sq) =>
+        batch.set(doc(db, "siteQuestions", sq.id), stripUndefined(sq))
+      );
+      if (d.publicBookingSettings) {
+        batch.set(
+          doc(db, "appSettings", "publicBooking"),
+          stripUndefined(d.publicBookingSettings)
+        );
+      }
+      d.quoteEnquiries?.forEach((qe) =>
+        batch.set(doc(db, "quoteEnquiries", qe.id), stripUndefined(qe))
+      );
       await batch.commit();
       setFirestoreConnected(true);
     } catch (err) {
@@ -903,6 +1202,9 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     setBlockouts(demoBlockouts);
     setPremiumDates(DEFAULT_PREMIUM_DATES);
     setCounties(DEFAULT_COUNTIES);
+    setAddons(DEFAULT_BOOKING_ADDONS);
+    setSiteQuestions(DEFAULT_SITE_QUESTIONS);
+    setPublicBookingSettings(DEFAULT_PUBLIC_BOOKING_SETTINGS);
 
     localStorage.setItem(
       LS_KEYS.CATEGORIES,
@@ -920,6 +1222,18 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       JSON.stringify(DEFAULT_PREMIUM_DATES)
     );
     localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(DEFAULT_COUNTIES));
+    localStorage.setItem(
+      LS_KEYS.ADDONS,
+      JSON.stringify(DEFAULT_BOOKING_ADDONS)
+    );
+    localStorage.setItem(
+      LS_KEYS.SITE_QUESTIONS,
+      JSON.stringify(DEFAULT_SITE_QUESTIONS)
+    );
+    localStorage.setItem(
+      LS_KEYS.PUBLIC_BOOKING_SETTINGS,
+      JSON.stringify(DEFAULT_PUBLIC_BOOKING_SETTINGS)
+    );
 
     try {
       const batch = writeBatch(db);
@@ -944,6 +1258,16 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       DEFAULT_COUNTIES.forEach((ct) => {
         batch.set(doc(db, "counties", ct.id), stripUndefined(ct));
       });
+      DEFAULT_BOOKING_ADDONS.forEach((ad) => {
+        batch.set(doc(db, "bookingAddons", ad.id), stripUndefined(ad));
+      });
+      DEFAULT_SITE_QUESTIONS.forEach((sq) => {
+        batch.set(doc(db, "siteQuestions", sq.id), stripUndefined(sq));
+      });
+      batch.set(
+        doc(db, "appSettings", "publicBooking"),
+        stripUndefined(DEFAULT_PUBLIC_BOOKING_SETTINGS)
+      );
       await batch.commit();
       setFirestoreConnected(true);
     } catch (err) {
@@ -966,6 +1290,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         users,
         premiumDates,
         counties,
+        addons,
+        siteQuestions,
+        publicBookingSettings,
+        quoteEnquiries,
         loginWithEmail,
         registerCustomerWithEmail,
         loginWithGoogle,
@@ -985,6 +1313,13 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         deletePremiumDate,
         saveCounty,
         deleteCounty,
+        saveAddon,
+        deleteAddon,
+        saveSiteQuestion,
+        deleteSiteQuestion,
+        savePublicBookingSettings,
+        saveQuoteEnquiry,
+        deleteQuoteEnquiry,
         exportAllData,
         importAllData,
         reseedDefaultData,

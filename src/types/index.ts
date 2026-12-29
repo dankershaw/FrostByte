@@ -42,7 +42,7 @@ export interface UserProfile {
 
 export type StorageTemperatureOption =
   | "+3 / +5c – Food"
-  | "+8 / +10c Wine Beer"
+  | "+8 / +10c – Drinks"
   | "-18c / -21c Frozen";
 
 export type LocationAccessOption = "Easy" | "Not so Easy" | "Secured";
@@ -66,7 +66,7 @@ export interface TrailerCategory {
   weekdayRate: number; // Flat rate for Tue-Thu (2 nights) (£)
   weekendRate: number; // Flat rate for Fri-Mon (3 nights) (£)
   weeklyRate: number; // Flat rate for 7 consecutive nights (£)
-  depositAmount: number; // Fixed refundable security deposit per unit (£, VAT-exempt)
+  depositAmount: number; // Fixed Non-Refundable Booking Deposit per unit (£, subject to 20% VAT)
   deliveryFee: number; // Flat delivery & collection fee (£)
   features: string[];
 }
@@ -135,8 +135,11 @@ export interface TrailerBlockout {
 export interface BookingAddon {
   id: string;
   name: string;
+  description?: string;
   price: number;
   billingType: "flat" | "per_day";
+  enabled: boolean;
+  sortOrder: number;
 }
 
 export interface BookedTrailerItem {
@@ -239,6 +242,7 @@ export interface Booking {
   unevenSurfaceAcknowledged: boolean;
   assistanceAvailable: "Yes" | "No";
   additionalComments?: string;
+  questionnaireAnswers?: Record<string, string | boolean>;
 
   // 7. Pricing Breakdown & Deposit
   subtotalHire: number;
@@ -253,7 +257,7 @@ export interface Booking {
   depositPaid?: boolean;
   depositPaidAt?: string;
   depositPaymentMethod?: string;
-  depositTotal?: number; // Refundable security deposit (VAT-exempt)
+  depositTotal?: number; // Non-Refundable Booking Deposit (subject to 20% VAT)
 
   // 8. Customer Delivery Questionnaire & Admin Creation Flag
   createdByAdmin?: boolean;
@@ -313,4 +317,64 @@ export interface CountyRule {
   county: string;
   deliver: boolean;
   zone: string;
+}
+
+export interface SiteQuestion {
+  id: string;
+  label: string;
+  type: "radio" | "select" | "text" | "textarea" | "checkbox";
+  options?: string[];
+  required: boolean;
+  enabled: boolean;
+  sortOrder: number;
+  helpText?: string;
+  legacyFieldKey?: string;
+}
+
+export interface PublicBookingSettings {
+  publicBookingEnabled: boolean;
+  disabledTitle: string;
+  disabledMessage: string;
+  allowedEmbedOrigins: string[];
+}
+
+export interface QuoteEnquiry {
+  id: string;
+  quoteReference: string;
+  resumeToken: string;
+  status: "New" | "Followed Up" | "Discount Offered" | "Converted" | "Archived";
+  customerFirstName: string;
+  customerLastName: string;
+  customerEmail: string;
+  customerPhone: string;
+  companyName?: string;
+  deliveryAddress: AddressDetails;
+  deliveryWhat3Words?: string;
+  dropOffDate: string;
+  pickUpDate: string;
+  preferredDropOffWindow?: string;
+  preferredPickUpWindow?: string;
+  eventName?: string;
+  eventDate?: string;
+  requestedTrailers: {
+    key: string;
+    categoryId: string;
+    storageTemperature: StorageTemperatureOption;
+  }[];
+  selectedAddonIds: string[];
+  questionnaireAnswers?: Record<string, string | boolean>;
+  subtotalHire: number;
+  addonsTotal: number;
+  deliveryFeeTotal: number;
+  depositTotal: number;
+  premiumSurchargeTotal: number;
+  vatAmount: number;
+  totalPrice: number;
+  discountOfferType?: "fixed" | "percent";
+  discountOfferValue?: number;
+  discountOfferNote?: string;
+  followUpNotes?: string;
+  convertedBookingId?: string;
+  createdAt: string;
+  updatedAt: string;
 }

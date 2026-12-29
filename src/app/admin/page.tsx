@@ -7,6 +7,7 @@ import { useFrostByte } from "@/context/FrostByteContext";
 import {
   Booking,
   BookingStatus,
+  QuoteEnquiry,
   TrailerBlockout,
   TrailerUnit,
   TrailerUnitStatus,
@@ -58,10 +59,16 @@ import {
   PhoneCall,
   CreditCard,
   Settings,
+  FileText,
+  Copy,
+  Check,
+  Tag,
+  Save,
 } from "lucide-react";
 
 type AdminTab =
   | "bookings"
+  | "quotes"
   | "calendar"
   | "fleet"
   | "customers"
@@ -91,6 +98,275 @@ function getDaysArray(startDateStr: string, count: number): string[] {
   return arr;
 }
 
+const QUOTE_STATUSES: QuoteEnquiry["status"][] = [
+  "New",
+  "Followed Up",
+  "Discount Offered",
+  "Converted",
+  "Archived",
+];
+
+function QuoteEnquiryCard({
+  enquiry,
+  categoryMap,
+  onSave,
+  onDelete,
+}: {
+  enquiry: QuoteEnquiry;
+  categoryMap: Map<string, string>;
+  onSave: (q: QuoteEnquiry) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+}) {
+  const [followUpNotes, setFollowUpNotes] = useState(
+    enquiry.followUpNotes || ""
+  );
+  const [discountType, setDiscountType] = useState<"fixed" | "percent">(
+    enquiry.discountOfferType || "fixed"
+  );
+  const [discountValue, setDiscountValue] = useState(
+    String(enquiry.discountOfferValue ?? 0)
+  );
+  const [discountNote, setDiscountNote] = useState(
+    enquiry.discountOfferNote || ""
+  );
+  const [copied, setCopied] = useState(false);
+  const [savedToast, setSavedToast] = useState(false);
+
+  const handleSaveNotesAndDiscount = async () => {
+    const val = Math.max(0, Number(discountValue) || 0);
+    const nextStatus =
+      val > 0 &&
+      (enquiry.status === "New" || enquiry.status === "Followed Up")
+        ? "Discount Offered"
+        : enquiry.status;
+    await onSave({
+      ...enquiry,
+      status: nextStatus,
+      followUpNotes: followUpNotes.trim() || undefined,
+      discountOfferType: val > 0 ? discountType : undefined,
+      discountOfferValue: val > 0 ? val : undefined,
+      discountOfferNote: discountNote.trim() || undefined,
+      updatedAt: new Date().toISOString(),
+    });
+    setSavedToast(true);
+    setTimeout(() => setSavedToast(false), 2000);
+  };
+
+  const handleCopyResumeLink = () => {
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    const url = `${origin}/book?quote=${enquiry.id}&token=${enquiry.resumeToken}`;
+    navigator.clipboard.writeText(url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const statusBadgeClass =
+    enquiry.status === "New"
+      ? "bg-amber-100 text-amber-900 border-amber-300"
+      : enquiry.status === "Discount Offered"
+      ? "bg-purple-100 text-purple-900 border-purple-300"
+      : enquiry.status === "Converted"
+      ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+      : enquiry.status === "Archived"
+      ? "bg-slate-200 text-slate-600 border-slate-300"
+      : "bg-sky-100 text-[#12458D] border-sky-300";
+
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 shadow-2xs p-4 space-y-4">
+      {/* Header Row */}
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono font-bold text-xs px-2 py-0.5 rounded bg-slate-900 text-white">
+              {enquiry.quoteReference}
+            </span>
+            <span
+              className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusBadgeClass}`}
+            >
+              {enquiry.status}
+            </span>
+            <span className="text-[11px] text-slate-500">
+              Submitted {new Date(enquiry.createdAt).toLocaleString()}
+            </span>
+          </div>
+          <h3 className="text-sm font-bold text-slate-900">
+            {enquiry.customerFirstName} {enquiry.customerLastName}
+            {enquiry.companyName && (
+              <span className="text-[#12458D] font-semibold ml-1.5">
+                • {enquiry.companyName}
+              </span>
+            )}
+          </h3>
+          <p className="text-xs text-slate-600">
+            {enquiry.customerEmail} • {enquiry.customerPhone} •{" "}
+            {enquiry.deliveryAddress.city || enquiry.deliveryAddress.postCode}{" "}
+            ({enquiry.deliveryAddress.postCode})
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={enquiry.status}
+            onChange={(e) =>
+              onSave({
+                ...enquiry,
+                status: e.target.value as QuoteEnquiry["status"],
+                updatedAt: new Date().toISOString(),
+              })
+            }
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800"
+          >
+            {QUOTE_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={handleCopyResumeLink}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#12458D] hover:bg-[#0e3670] text-white text-xs font-bold transition"
+          >
+            {copied ? (
+              <Check className="w-3.5 h-3.5 text-emerald-300" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+            {copied ? "Copied Link!" : "Copy Resume / Offer Link"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onDelete(enquiry.id)}
+            title="Delete enquiry"
+            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Hire Details & Quote Summary */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
+          <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+            Dates &amp; Event
+          </span>
+          <p className="font-bold text-slate-900">
+            {enquiry.dropOffDate} &rarr; {enquiry.pickUpDate}
+          </p>
+          {enquiry.eventName && (
+            <p className="text-slate-600 mt-0.5">{enquiry.eventName}</p>
+          )}
+        </div>
+
+        <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
+          <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+            Requested Trailers ({enquiry.requestedTrailers.length})
+          </span>
+          <ul className="space-y-0.5">
+            {enquiry.requestedTrailers.map((tr) => (
+              <li key={tr.key} className="font-semibold text-slate-800">
+                • {categoryMap.get(tr.categoryId) || tr.categoryId} (
+                {tr.storageTemperature})
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="bg-slate-50 rounded-lg p-3 border border-slate-200 flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-bold uppercase text-slate-400 block mb-0.5">
+              Quoted Total (inc. VAT)
+            </span>
+            <span className="text-lg font-extrabold text-[#12458D]">
+              £{enquiry.totalPrice.toFixed(2)}
+            </span>
+            <span className="block text-[11px] text-slate-500">
+              Deposit: £{enquiry.depositTotal.toFixed(2)} + VAT
+            </span>
+          </div>
+          {enquiry.discountOfferValue ? (
+            <span className="px-2 py-1 rounded bg-purple-100 text-purple-900 font-bold text-[11px]">
+              Offer:{" "}
+              {enquiry.discountOfferType === "percent"
+                ? `${enquiry.discountOfferValue}% off`
+                : `£${enquiry.discountOfferValue} off`}
+            </span>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Follow-Up Notes & Discount Offer Editor */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 pt-1">
+        <div className="lg:col-span-5">
+          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+            Follow-Up Notes
+          </label>
+          <textarea
+            rows={2}
+            value={followUpNotes}
+            onChange={(e) => setFollowUpNotes(e.target.value)}
+            placeholder="Call outcome, follow-up reminders..."
+            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#12458D] focus:outline-none"
+          />
+        </div>
+
+        <div className="lg:col-span-5 bg-purple-50/50 border border-purple-200/70 rounded-lg p-2.5 space-y-2">
+          <span className="text-[11px] font-bold text-purple-900 flex items-center gap-1">
+            <Tag className="w-3.5 h-3.5" />
+            Custom Discount Offer (Applied on Resume Link)
+          </span>
+          <div className="grid grid-cols-12 gap-2">
+            <select
+              value={discountType}
+              onChange={(e) =>
+                setDiscountType(e.target.value as "fixed" | "percent")
+              }
+              className="col-span-4 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+            >
+              <option value="fixed">£ Fixed</option>
+              <option value="percent">% Percent</option>
+            </select>
+            <input
+              type="number"
+              min={0}
+              value={discountValue}
+              onChange={(e) => setDiscountValue(e.target.value)}
+              className="col-span-3 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-900"
+            />
+            <input
+              type="text"
+              value={discountNote}
+              onChange={(e) => setDiscountNote(e.target.value)}
+              placeholder="Offer note (e.g. 10% early bird)"
+              className="col-span-5 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+            />
+          </div>
+        </div>
+
+        <div className="lg:col-span-2 flex flex-col justify-end gap-1">
+          <button
+            type="button"
+            onClick={handleSaveNotesAndDiscount}
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition"
+          >
+            <Save className="w-3.5 h-3.5" />
+            Save Update
+          </button>
+          {savedToast && (
+            <span className="text-[11px] font-semibold text-emerald-700 text-center">
+              Saved!
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function AdminDashboardPage() {
   const router = useRouter();
   const {
@@ -102,6 +378,7 @@ export default function AdminDashboardPage() {
     blockouts,
     users,
     premiumDates,
+    quoteEnquiries,
     saveBooking,
     deleteBooking,
     saveCategory,
@@ -111,13 +388,31 @@ export default function AdminDashboardPage() {
     deleteBlockout,
     saveUserProfile,
     deleteUserProfile,
+    saveQuoteEnquiry,
+    deleteQuoteEnquiry,
     reseedDefaultData,
     switchPreviewUser,
     logout,
   } = useFrostByte();
 
-  const [activeTab, setActiveTab] = useState<AdminTab>("bookings");
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => {
+    if (typeof window === "undefined") return "bookings";
+    const tabParam = new URLSearchParams(window.location.search).get("tab");
+    if (
+      tabParam === "fleet" ||
+      tabParam === "calendar" ||
+      tabParam === "bookings" ||
+      tabParam === "quotes" ||
+      tabParam === "customers" ||
+      tabParam === "categories"
+    ) {
+      return tabParam;
+    }
+    if (tabParam === "users") return "customers";
+    return "bookings";
+  });
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [quoteStatusFilter, setQuoteStatusFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedBookingForModal, setSelectedBookingForModal] =
     useState<Booking | null>(null);
@@ -145,23 +440,15 @@ export default function AdminDashboardPage() {
   );
 
   React.useEffect(() => {
-    const now = Date.now();
-    setTodayIso(new Date(now).toISOString().split("T")[0]);
-    setTimelineStart(new Date(now - 2 * 86400000).toISOString().split("T")[0]);
-    setBlockStart(new Date(now).toISOString().split("T")[0]);
-    setBlockEnd(new Date(now + 2 * 86400000).toISOString().split("T")[0]);
+    queueMicrotask(() => {
+      const now = Date.now();
+      setTodayIso(new Date(now).toISOString().split("T")[0]);
+      setTimelineStart(new Date(now - 2 * 86400000).toISOString().split("T")[0]);
+      setBlockStart(new Date(now).toISOString().split("T")[0]);
+      setBlockEnd(new Date(now + 2 * 86400000).toISOString().split("T")[0]);
+    });
     const tabParam = new URLSearchParams(window.location.search).get("tab");
-    if (
-      tabParam === "fleet" ||
-      tabParam === "calendar" ||
-      tabParam === "bookings" ||
-      tabParam === "customers" ||
-      tabParam === "categories"
-    ) {
-      setActiveTab(tabParam);
-    } else if (tabParam === "users") {
-      setActiveTab("customers");
-    } else if (tabParam === "admins") {
+    if (tabParam === "admins") {
       router.replace("/settings?section=users");
     } else if (tabParam === "coverage") {
       router.replace("/settings?section=coverage");
@@ -525,6 +812,27 @@ export default function AdminDashboardPage() {
             </button>
 
             <button
+              id="admin-tab-quotes"
+              type="button"
+              onClick={() => setActiveTab("quotes")}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                activeTab === "quotes"
+                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
+                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <FileText className="w-4 h-4" />
+                Quotes &amp; Enquiries
+              </span>
+              {quoteEnquiries.filter((q) => q.status === "New").length > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-purple-400 text-slate-950 font-extrabold text-[10px]">
+                  {quoteEnquiries.filter((q) => q.status === "New").length}
+                </span>
+              )}
+            </button>
+
+            <button
               id="admin-tab-calendar"
               type="button"
               onClick={() => setActiveTab("calendar")}
@@ -687,6 +995,7 @@ export default function AdminDashboardPage() {
           <div className="flex items-center gap-4">
             <h1 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
               {activeTab === "bookings" && "Bookings Control & Driver Dispatch"}
+              {activeTab === "quotes" && "Quote Enquiries & Follow-Up Desk"}
               {activeTab === "calendar" &&
                 "Fleet Resource Gantt & Schedule Calendar"}
               {activeTab === "fleet" &&
@@ -1153,6 +1462,77 @@ export default function AdminDashboardPage() {
               </div>
             </div>
           )}
+
+          {/* VIEW 1B: QUOTE ENQUIRIES & FOLLOW-UP DESK */}
+          {activeTab === "quotes" && (() => {
+            const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
+            const sortedQuotes = [...quoteEnquiries].sort((a, b) =>
+              b.createdAt.localeCompare(a.createdAt)
+            );
+            const filteredQuotes = sortedQuotes.filter((q) =>
+              quoteStatusFilter === "ALL" ? true : q.status === quoteStatusFilter
+            );
+
+            return (
+              <div className="space-y-4">
+                <div className="bg-white rounded-lg border border-slate-200 p-3 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Filter className="w-3.5 h-3.5 text-slate-400 mr-1" />
+                    <button
+                      type="button"
+                      onClick={() => setQuoteStatusFilter("ALL")}
+                      className={`px-2.5 py-1 rounded text-[11px] font-bold transition ${
+                        quoteStatusFilter === "ALL"
+                          ? "bg-slate-900 text-white"
+                          : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      All ({quoteEnquiries.length})
+                    </button>
+                    {QUOTE_STATUSES.map((st) => {
+                      const count = quoteEnquiries.filter(
+                        (q) => q.status === st
+                      ).length;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setQuoteStatusFilter(st)}
+                          className={`px-2.5 py-1 rounded text-[11px] font-bold transition ${
+                            quoteStatusFilter === st
+                              ? "bg-[#12458D] text-white"
+                              : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          {st} ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {filteredQuotes.length === 0 ? (
+                  <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+                    No quote enquiries match this filter yet. Enquiries are
+                    automatically captured when customers unlock a quote on the
+                    public booking form.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {filteredQuotes.map((q) => (
+                      <QuoteEnquiryCard
+                        key={q.id}
+                        enquiry={q}
+                        categoryMap={categoryMap}
+                        onSave={saveQuoteEnquiry}
+                        onDelete={deleteQuoteEnquiry}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* VIEW 2: GANTT RESOURCE TIMELINE & CALENDAR */}
           {activeTab === "calendar" && (
@@ -1650,7 +2030,9 @@ export default function AdminDashboardPage() {
               : null;
             const previewNetWithDelivery =
               previewCalc && previewCat
-                ? previewCalc.netLineTotal + previewCat.deliveryFee
+                ? previewCalc.netLineTotal +
+                  previewCat.deliveryFee +
+                  (previewCat.depositAmount ?? 0)
                 : 0;
             const previewVat = Number((previewNetWithDelivery * 0.2).toFixed(2));
             const previewTotalIncVat = Number(
@@ -1705,9 +2087,9 @@ export default function AdminDashboardPage() {
                       </span>
                     </div>
                     <div className="bg-white rounded border border-sky-100 p-2.5">
-                      <span className="font-bold text-slate-900 block">Deposit (Fixed / Unit)</span>
+                      <span className="font-bold text-slate-900 block">Non-Refundable Booking Deposit</span>
                       <span className="text-slate-600">
-                        Refundable security deposit per trailer. <strong>VAT-exempt</strong> &amp; shown separately.
+                        Non-Refundable Booking Deposit (subject to 20% VAT).
                       </span>
                     </div>
                   </div>
@@ -2006,7 +2388,7 @@ export default function AdminDashboardPage() {
                           </div>
                           <div>
                             <span className="text-[10px] uppercase text-amber-700 block">
-                              Deposit (No VAT)
+                              Non-Refundable Deposit (+VAT)
                             </span>
                             <span className="font-mono font-bold text-amber-800">
                               £{previewCat.depositAmount.toFixed(2)}
