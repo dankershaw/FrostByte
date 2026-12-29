@@ -276,7 +276,7 @@ function ApplicationSettingsContent() {
                       Database &amp; Seed Synchronization
                     </h2>
                     <p className="text-sm text-slate-500">
-                      Project <strong>frostbyte-prod</strong> is currently{" "}
+                      Database Connection is currently{" "}
                       <span
                         className={`font-semibold ${
                           firestoreConnected
@@ -284,9 +284,7 @@ function ApplicationSettingsContent() {
                             : "text-amber-700"
                         }`}
                       >
-                        {firestoreConnected
-                          ? "connected to Firestore"
-                          : "running with Local Sync"}
+                        {firestoreConnected ? "Online" : "Offline"}
                       </span>
                       . Re-sync default seed data if you need to restore sample
                       records.

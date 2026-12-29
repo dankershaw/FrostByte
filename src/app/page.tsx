@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFrostByte } from "@/context/FrostByteContext";
+import { UnitImage } from "@/types";
 import {
   CalendarPlus,
   LayoutDashboard,
@@ -154,12 +155,33 @@ export default function HomePage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {categories.map((cat) => {
             const catUnits = units.filter((u) => u.categoryId === cat.id);
+            const catImages = (cat as { images?: UnitImage[] }).images;
+            const catPrimaryImage =
+              catImages?.find((img) => img.isPrimary) || catImages?.[0];
+            const unitWithImage = catUnits.find(
+              (u) => u.status !== "Retired" && u.images && u.images.length > 0
+            );
+            const unitPrimaryImage =
+              unitWithImage?.images?.find((img) => img.isPrimary) ||
+              unitWithImage?.images?.[0];
+            const cardImage = catPrimaryImage || unitPrimaryImage;
+
             return (
               <div
                 key={cat.id}
                 className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between space-y-4 hover:border-[#12458D]/50 transition"
               >
                 <div className="space-y-2.5">
+                  {cardImage && (
+                    <div className="aspect-[16/9] w-full rounded-xl overflow-hidden bg-slate-100 border border-slate-100">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={cardImage.dataUrl}
+                        alt={cat.name}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
                   <div className="flex items-start justify-between gap-2">
                     <span className="px-2.5 py-0.5 rounded-md bg-sky-50 text-[#12458D] border border-sky-200 text-xs font-extrabold">
                       {cat.shortCode} • {cat.shelved ? "Shelved" : "Un-shelved"}

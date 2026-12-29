@@ -51,8 +51,7 @@ export function Navbar() {
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium text-sky-200">
               <Database className="w-3.5 h-3.5 text-sky-400" />
-              Firebase Project:{" "}
-              <strong className="text-white">frostbyte-prod</strong>
+              Database Connection
             </span>
             <span
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ${
@@ -66,7 +65,7 @@ export function Navbar() {
                   firestoreConnected ? "bg-emerald-400" : "bg-amber-400"
                 }`}
               />
-              {firestoreConnected ? "Firestore Connected" : "Local Sync Active"}
+              {firestoreConnected ? "Online" : "Offline"}
             </span>
           </div>
 
@@ -173,6 +172,32 @@ export function Navbar() {
         <div className="flex items-center gap-3">
           {currentUser ? (
             <div className="flex items-center gap-3">
+              {(() => {
+                const photoUrl = (currentUser as { photoURL?: string })
+                  ?.photoURL;
+                const initials =
+                  `${currentUser.firstName?.[0] || ""}${
+                    currentUser.lastName?.[0] || ""
+                  }`.toUpperCase() ||
+                  currentUser.email?.[0]?.toUpperCase() ||
+                  "U";
+                return photoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={photoUrl}
+                    alt={
+                      `${currentUser.firstName} ${currentUser.lastName}`.trim() ||
+                      currentUser.email
+                    }
+                    referrerPolicy="no-referrer"
+                    className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-[#12458D] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                    {initials}
+                  </div>
+                );
+              })()}
               <div className="text-right hidden sm:block">
                 <div className="text-xs font-semibold text-slate-900 flex items-center justify-end gap-1.5">
                   <span>

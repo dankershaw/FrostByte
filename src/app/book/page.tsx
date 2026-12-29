@@ -10,6 +10,7 @@ import {
   StorageTemperatureOption,
   SurfaceLevelOption,
   SurfaceTypeOption,
+  UnitImage,
 } from "@/types";
 import {
   addWorkingDays,
@@ -367,7 +368,7 @@ export default function BookingPage() {
     setSubmitError(null);
 
     if (dropOffDate > pickUpDate) {
-      setSubmitError("Pick Up Date must be on or after Drop Off Date.");
+      setSubmitError("Collection Date must be on or after Drop Off Date.");
       return;
     }
 
@@ -676,7 +677,7 @@ export default function BookingPage() {
             Refrigerated Trailer Booking Request Form
           </h1>
           <p className="text-sky-100 text-sm">
-            Choose your drop-off & pick-up dates, select from our 7 commercial
+            Choose your drop-off & collection dates, select from our 7 commercial
             chiller & freezer trailer configurations, and our system will
             automatically allocate available physical unit(s) for your event.
             All bookings are subject to confirmation and receipt of deposit /
@@ -709,7 +710,7 @@ export default function BookingPage() {
                   Event & Hire Dates
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Select your Drop Off and Pick Up dates to check live fleet
+                  Select your Drop Off and Collection dates to check live fleet
                   stock and calculate multi-day discounts
                 </p>
               </div>
@@ -734,7 +735,7 @@ export default function BookingPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Pick Up Date <span className="text-red-600">*</span>
+                  Collection Date <span className="text-red-600">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -795,7 +796,7 @@ export default function BookingPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Preferred Pick Up Window
+                  Preferred Collection Window
                 </label>
                 <select
                   value={preferredPickUpWindow}
@@ -845,6 +846,21 @@ export default function BookingPage() {
                 const availUnits = categoryAvailabilityMap[cat.id] || [];
                 const isSelectedInFirst =
                   requestedTrailers[0]?.categoryId === cat.id;
+                const catImages = (cat as { images?: UnitImage[] }).images;
+                const catPrimaryImage =
+                  catImages?.find((img) => img.isPrimary) || catImages?.[0];
+                const nonRetiredUnitWithImg = units.find(
+                  (u) =>
+                    u.categoryId === cat.id &&
+                    u.status !== "Retired" &&
+                    u.images &&
+                    u.images.length > 0
+                );
+                const unitPrimaryImage =
+                  nonRetiredUnitWithImg?.images?.find((img) => img.isPrimary) ||
+                  nonRetiredUnitWithImg?.images?.[0];
+                const cardImage = catPrimaryImage || unitPrimaryImage;
+
                 return (
                   <div
                     key={cat.id}
@@ -860,6 +876,16 @@ export default function BookingPage() {
                     }`}
                   >
                     <div>
+                      {cardImage && (
+                        <div className="aspect-[16/9] w-full rounded-lg overflow-hidden bg-slate-100 border border-slate-100 mb-2.5">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={cardImage.dataUrl}
+                            alt={cat.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
                       <div className="flex items-start justify-between gap-2">
                         <h3 className="font-bold text-slate-900 text-xs sm:text-sm">
                           {cat.name}
@@ -1364,45 +1390,6 @@ export default function BookingPage() {
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900"
                 />
               </div>
-
-              <div className="sm:col-span-2">
-                <label className="flex items-center justify-between text-xs font-semibold text-slate-700 mb-1">
-                  <span>
-                    what3words Location{" "}
-                    <span className="font-normal text-slate-400">
-                      (optional — pinpoints exact drop-off spot)
-                    </span>
-                  </span>
-                  <a
-                    href={
-                      normalizeWhat3Words(deliveryWhat3Words)
-                        ? `https://what3words.com/${normalizeWhat3Words(
-                            deliveryWhat3Words
-                          )}`
-                        : "https://what3words.com/"
-                    }
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[#12458D] hover:underline font-medium"
-                  >
-                    <ExternalLink className="w-3 h-3" /> Find on map
-                  </a>
-                </label>
-                <input
-                  id="delivery-w3w"
-                  type="text"
-                  value={deliveryWhat3Words}
-                  onChange={(e) => setDeliveryWhat3Words(e.target.value)}
-                  placeholder="///filled.count.soap"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900"
-                />
-                {deliveryWhat3Words.trim() &&
-                  !isValidWhat3Words(deliveryWhat3Words) && (
-                    <p className="text-xs text-red-600 mt-1">
-                      Enter 3 words separated by dots, e.g. ///filled.count.soap
-                    </p>
-                  )}
-              </div>
             </div>
 
             <div className="pt-4 border-t border-slate-100 space-y-4">
@@ -1595,6 +1582,45 @@ export default function BookingPage() {
                 />
                 Acknowledged
               </label>
+            </div>
+
+            <div>
+              <label className="flex items-center justify-between text-xs font-semibold text-slate-700 mb-1">
+                <span>
+                  what3words Location{" "}
+                  <span className="font-normal text-slate-400">
+                    (optional — pinpoints exact on-site trailer spot)
+                  </span>
+                </span>
+                <a
+                  href={
+                    normalizeWhat3Words(deliveryWhat3Words)
+                      ? `https://what3words.com/${normalizeWhat3Words(
+                          deliveryWhat3Words
+                        )}`
+                      : "https://what3words.com/"
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[#12458D] hover:underline font-medium"
+                >
+                  <ExternalLink className="w-3 h-3" /> Find on map
+                </a>
+              </label>
+              <input
+                id="delivery-w3w"
+                type="text"
+                value={deliveryWhat3Words}
+                onChange={(e) => setDeliveryWhat3Words(e.target.value)}
+                placeholder="///filled.count.soap"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900"
+              />
+              {deliveryWhat3Words.trim() &&
+                !isValidWhat3Words(deliveryWhat3Words) && (
+                  <p className="text-xs text-red-600 mt-1">
+                    Enter 3 words separated by dots, e.g. ///filled.count.soap
+                  </p>
+                )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">

@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useFrostByte } from "@/context/FrostByteContext";
 import {
   Booking,
@@ -18,14 +18,17 @@ import {
 import { compressImageToDataUrl, datesOverlap } from "@/lib/availability";
 import { BookingDetailModal } from "@/components/BookingDetailModal";
 import {
+  Archive,
   ArrowLeft,
   Calendar,
   CheckCircle2,
   DoorOpen,
   ImagePlus,
   Layers,
+  Lock,
   Plug,
   Plus,
+  RotateCcw,
   Ruler,
   Save,
   Snowflake,
@@ -46,7 +49,6 @@ const DOOR_LOCATIONS: UnitDoorLocation[] = [
 
 function UnitDetailContent() {
   const params = useParams<{ id: string }>();
-  const router = useRouter();
   const unitId = params?.id;
 
   const {
@@ -56,7 +58,7 @@ function UnitDetailContent() {
     blockouts,
     currentUser,
     saveUnit,
-    deleteUnit,
+    saveBooking,
     saveBlockout,
     deleteBlockout,
   } = useFrostByte();
@@ -111,7 +113,8 @@ function UnitDetailContent() {
 
   // UI feedback
   const [savedToast, setSavedToast] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showRetireConfirm, setShowRetireConfirm] = useState(false);
+  const [retiring, setRetiring] = useState(false);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
 
   useEffect(() => {
@@ -151,6 +154,12 @@ function UnitDetailContent() {
         b.status !== "Cancelled" &&
         b.status !== "Completed" &&
         b.pickUpDate >= today
+    );
+  }, [unitBookings]);
+
+  const retireAffectedBookings = useMemo(() => {
+    return unitBookings.filter(
+      (b) => b.status !== "Cancelled" && b.status !== "Completed"
     );
   }, [unitBookings]);
 
@@ -298,10 +307,57 @@ function UnitDetailContent() {
     setMaintReason("Scheduled Maintenance & Fridge Servicing");
   };
 
-  const handleDeleteUnit = async () => {
+  const handleRetireUnit = async () => {
     if (!unit) return;
-    await deleteUnit(unit.id);
-    router.push("/admin?tab=fleet");
+    setRetiring(true);
+    try {
+      const updatedUnit: TrailerUnit = {
+        ...unit,
+        status: "Retired",
+        archivedAt: new Date().toISOString(),
+      };
+      await saveUnit(updatedUnit);
+      setStatus("Retired");
+
+      for (const bk of retireAffectedBookings) {
+        const updatedTrailers = bk.trailers.map((t) =>
+          t.allocatedUnitId === unit.id
+            ? { ...t, allocatedUnitId: null, allocatedUnitCode: null }
+            : t
+        );
+        await saveBooking(
+          {
+            ...bk,
+            trailers: updatedTrailers,
+          },
+          `Unit #${unit.unitCode} retired — unit allocation cleared`
+        );
+      }
+
+      setShowRetireConfirm(false);
+      setSavedToast(true);
+      setTimeout(() => setSavedToast(false), 2500);
+    } finally {
+      setRetiring(false);
+    }
+  };
+
+  const handleUnretireUnit = async () => {
+    if (!unit) return;
+    setRetiring(true);
+    try {
+      const updatedUnit: TrailerUnit = {
+        ...unit,
+        status: "Available",
+        archivedAt: null,
+      };
+      await saveUnit(updatedUnit);
+      setStatus("Available");
+      setSavedToast(true);
+      setTimeout(() => setSavedToast(false), 2500);
+    } finally {
+      setRetiring(false);
+    }
   };
 
   if (!unit) {
@@ -357,14 +413,27 @@ function UnitDetailContent() {
                 Saved
               </span>
             )}
-            <button
-              type="button"
-              onClick={() => setShowDeleteConfirm(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-500/40 bg-red-500/10 text-red-300 text-xs font-semibold hover:bg-red-500/20"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Remove Unit
-            </button>
+            {unit.status === "Retired" ? (
+              <button
+                type="button"
+                disabled={retiring}
+                onClick={handleUnretireUnit}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs font-semibold hover:bg-emerald-500/20 disabled:opacity-50"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Unretire Unit
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={retiring}
+                onClick={() => setShowRetireConfirm(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-semibold hover:bg-amber-500/20 disabled:opacity-50"
+              >
+                <Archive className="w-3.5 h-3.5" />
+                Retire Unit
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleSaveUnit()}
@@ -695,8 +764,12 @@ function UnitDetailContent() {
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Unit Notes
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 mb-1">
+                    <span>Unit Notes</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-600">
+                      <Lock className="w-2.5 h-2.5" />
+                      Private · Internal Only
+                    </span>
                   </label>
                   <input
                     type="text"
@@ -1071,42 +1144,65 @@ function UnitDetailContent() {
         </div>
       </main>
 
-      {/* Delete Confirmation Modal */}
-      {showDeleteConfirm && (
+      {/* Retire Confirmation Modal */}
+      {showRetireConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
           <div className="bg-white rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl border border-slate-200">
-            <div className="flex items-center gap-2.5 text-red-600">
+            <div className="flex items-center gap-2.5 text-amber-600">
               <AlertTriangle className="w-5 h-5" />
               <h3 className="text-sm font-bold text-slate-900">
-                Remove Unit #{unit.unitCode}?
+                Retire Unit #{unit.unitCode}?
               </h3>
             </div>
             <p className="text-xs text-slate-600">
-              Are you sure you want to permanently remove{" "}
-              <strong>{unit.name}</strong> from your fleet?
+              Are you sure you want to retire <strong>{unit.name}</strong>?
+              Retired units are excluded from new booking allocations.
             </p>
-            {activeOrUpcomingBookings.length > 0 && (
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-900">
-                <strong>Warning:</strong> This unit currently has{" "}
-                {activeOrUpcomingBookings.length} active or upcoming booking(s).
-                Consider setting its status to <strong>Retired</strong> instead
-                or reallocating those bookings first.
+            {retireAffectedBookings.length > 0 && (
+              <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-2">
+                <p>
+                  <strong>Warning:</strong> Retiring this unit will remove all{" "}
+                  {retireAffectedBookings.length} linked active/upcoming
+                  booking(s) from this unit and leave them with{" "}
+                  <strong>no unit allocated</strong>:
+                </p>
+                <ul className="space-y-1 max-h-40 overflow-y-auto pr-1">
+                  {retireAffectedBookings.map((bk) => (
+                    <li
+                      key={bk.id}
+                      className="flex items-center justify-between gap-2 bg-white/80 border border-amber-200 rounded px-2 py-1 text-[11px]"
+                    >
+                      <span className="font-mono font-bold text-slate-900">
+                        {bk.bookingReference}
+                      </span>
+                      <span className="truncate text-slate-700">
+                        {bk.companyName ||
+                          `${bk.customerFirstName} ${bk.customerLastName}`}
+                      </span>
+                      <span className="shrink-0 text-slate-500">
+                        {bk.dropOffDate} → {bk.pickUpDate}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setShowDeleteConfirm(false)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700"
+                disabled={retiring}
+                onClick={() => setShowRetireConfirm(false)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={handleDeleteUnit}
-                className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700"
+                disabled={retiring}
+                onClick={handleRetireUnit}
+                className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 disabled:opacity-50"
               >
-                Remove Unit
+                {retiring ? "Retiring..." : "Retire Unit"}
               </button>
             </div>
           </div>
