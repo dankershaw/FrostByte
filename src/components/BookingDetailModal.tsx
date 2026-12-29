@@ -1,7 +1,13 @@
 "use client";
 
-import React, { useEffect } from "react";
-import { Booking, PaymentStatus, ProofOfOperation } from "@/types";
+import React, { useEffect, useState } from "react";
+import {
+  Booking,
+  BookingEmailControls,
+  EmailTemplateKey,
+  PaymentStatus,
+  ProofOfOperation,
+} from "@/types";
 import { useFrostByte } from "@/context/FrostByteContext";
 import {
   calculateVatForNet,
@@ -9,6 +15,7 @@ import {
   normalizeStorageTemperature,
   normalizeWhat3Words,
 } from "@/lib/availability";
+import { DEFAULT_BOOKING_EMAIL_CONTROLS } from "@/lib/emailTemplates";
 import { hasAdminAccess } from "@/lib/roles";
 import {
   X,
@@ -26,6 +33,9 @@ import {
   ExternalLink,
   History,
   CreditCard,
+  Send,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
 
 interface BookingDetailModalProps {
@@ -144,7 +154,26 @@ export function BookingDetailModal({
   booking,
   onClose,
 }: BookingDetailModalProps) {
-  const { bookings, units, blockouts, currentUser, vatRate, saveBooking } = useFrostByte();
+  const {
+    bookings,
+    units,
+    blockouts,
+    currentUser,
+    vatRate,
+    saveBooking,
+    resendBookingEmail,
+  } = useFrostByte();
+  const [resendingKey, setResendingKey] = useState<EmailTemplateKey | null>(
+    null
+  );
+  const [resendFeedback, setResendFeedback] = useState<{
+    key: EmailTemplateKey;
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+  const [savingControlKey, setSavingControlKey] = useState<
+    keyof BookingEmailControls | null
+  >(null);
 
   useEffect(() => {
     if (!booking) return;
@@ -173,6 +202,61 @@ export function BookingDetailModal({
     ? normalizeWhat3Words(liveBooking.deliveryWhat3Words)
     : null;
   const isStaff = hasAdminAccess(currentUser);
+
+  const emailControls: BookingEmailControls = {
+    ...DEFAULT_BOOKING_EMAIL_CONTROLS,
+    ...(liveBooking.emailControls || {}),
+  };
+
+  const handleToggleEmailControl = async (
+    controlKey: keyof BookingEmailControls,
+    label: string
+  ) => {
+    const nextValue = !emailControls[controlKey];
+    const nextControls: BookingEmailControls = {
+      ...emailControls,
+      [controlKey]: nextValue,
+    };
+    setSavingControlKey(controlKey);
+    try {
+      await saveBooking(
+        {
+          ...liveBooking,
+          emailControls: nextControls,
+        },
+        `Email control "${label}" ${nextValue ? "enabled" : "disabled"}`
+      );
+    } finally {
+      setSavingControlKey(null);
+    }
+  };
+
+  const handleResendEmail = async (
+    templateKey: EmailTemplateKey,
+    label: string
+  ) => {
+    setResendingKey(templateKey);
+    setResendFeedback(null);
+    try {
+      await resendBookingEmail(liveBooking.id, templateKey);
+      setResendFeedback({
+        key: templateKey,
+        type: "success",
+        message: `${label} queued for delivery.`,
+      });
+    } catch (err) {
+      setResendFeedback({
+        key: templateKey,
+        type: "error",
+        message:
+          err instanceof Error
+            ? err.message
+            : `Failed to queue ${label}.`,
+      });
+    } finally {
+      setResendingKey(null);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
@@ -755,6 +839,199 @@ export function BookingDetailModal({
               title="Proof of Collection (POC) — Off-Hire Sign-Off"
               proof={booking.collectionProof}
             />
+          )}
+
+          {/* Email Notifications & Controls (Admin/Staff Only) */}
+          {isStaff && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-[#12458D]" />
+                  Email Notifications &amp; Controls
+                </h4>
+                <span className="text-[11px] text-slate-500">
+                  Recipient: <strong>{liveBooking.customerEmail}</strong>
+                </span>
+              </div>
+
+              {resendFeedback && (
+                <div
+                  className={`p-2.5 rounded-lg border text-xs font-medium flex items-center gap-2 ${
+                    resendFeedback.type === "success"
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                      : "bg-red-50 border-red-200 text-red-800"
+                  }`}
+                >
+                  {resendFeedback.type === "success" ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{resendFeedback.message}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+                {(
+                  [
+                    {
+                      controlKey: "sendAccountWelcomeEmail",
+                      templateKey: "account_welcome_sso",
+                      label: "Account Welcome & SSO Link",
+                      description:
+                        "Passwordless sign-in link for new customer accounts",
+                    },
+                    {
+                      controlKey: "sendNewBookingEmail",
+                      templateKey: "new_booking",
+                      label: "New Booking Confirmation",
+                      description:
+                        "Booking reference, dates, and hire summary",
+                    },
+                    {
+                      controlKey: "sendCompleteFormEmail",
+                      templateKey: "complete_booking_form",
+                      label: "Complete Booking Form",
+                      description:
+                        "Deposit payment and delivery questionnaire prompt",
+                    },
+                    {
+                      controlKey: "sendCompletionReviewEmail",
+                      templateKey: "booking_completed_review",
+                      label: "Booking Completed & Review",
+                      description:
+                        "Post-hire thank you and Google review request",
+                    },
+                  ] as {
+                    controlKey: keyof BookingEmailControls;
+                    templateKey: EmailTemplateKey;
+                    label: string;
+                    description: string;
+                  }[]
+                ).map((item) => {
+                  const enabled = emailControls[item.controlKey];
+                  const isResending = resendingKey === item.templateKey;
+                  const isSavingControl = savingControlKey === item.controlKey;
+                  return (
+                    <div
+                      key={item.templateKey}
+                      className="bg-white rounded-lg border border-slate-200 p-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 truncate">
+                          {item.label}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {item.description}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={enabled}
+                          disabled={isSavingControl}
+                          onClick={() =>
+                            handleToggleEmailControl(
+                              item.controlKey,
+                              item.label
+                            )
+                          }
+                          title={
+                            enabled
+                              ? "Enabled — click to disable"
+                              : "Disabled — click to enable"
+                          }
+                          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                            enabled ? "bg-[#12458D]" : "bg-slate-300"
+                          } ${isSavingControl ? "opacity-60" : ""}`}
+                        >
+                          <span
+                            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                              enabled ? "translate-x-4" : "translate-x-1"
+                            }`}
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={resendingKey !== null}
+                          onClick={() =>
+                            handleResendEmail(item.templateKey, item.label)
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 bg-slate-50 hover:bg-sky-50 hover:border-[#12458D] hover:text-[#12458D] text-[11px] font-semibold text-slate-700 disabled:opacity-50 transition"
+                        >
+                          {isResending ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Send className="w-3 h-3" />
+                          )}
+                          {isResending ? "Sending..." : "Send Now / Re-send"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Email Delivery Log */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-700">
+                  Email Delivery Log ({liveBooking.emailLogs?.length ?? 0})
+                </p>
+                {liveBooking.emailLogs && liveBooking.emailLogs.length > 0 ? (
+                  <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
+                          <th className="py-2 px-3 font-semibold">Template</th>
+                          <th className="py-2 px-3 font-semibold">To</th>
+                          <th className="py-2 px-3 font-semibold">Status</th>
+                          <th className="py-2 px-3 font-semibold">Timestamp</th>
+                          <th className="py-2 px-3 font-semibold">
+                            Triggered By
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {[...liveBooking.emailLogs].reverse().map((log) => (
+                          <tr key={log.id} className="hover:bg-slate-50">
+                            <td className="py-2 px-3 font-mono text-[11px] font-semibold text-slate-900">
+                              {log.templateKey}
+                            </td>
+                            <td className="py-2 px-3 text-slate-600">
+                              {log.to}
+                            </td>
+                            <td className="py-2 px-3">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                  log.status === "queued"
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : log.status === "failed"
+                                    ? "bg-red-100 text-red-800"
+                                    : "bg-slate-200 text-slate-700"
+                                }`}
+                              >
+                                {log.status}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-slate-500 text-[11px]">
+                              {new Date(log.sentAt).toLocaleString()}
+                            </td>
+                            <td className="py-2 px-3 text-slate-500 text-[11px]">
+                              {log.triggeredBy}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 bg-white rounded-lg border border-slate-200 px-3 py-2">
+                    No email delivery events recorded for this booking yet.
+                  </p>
+                )}
+              </div>
+            </div>
           )}
 
           {/* Booking Audit Trail */}

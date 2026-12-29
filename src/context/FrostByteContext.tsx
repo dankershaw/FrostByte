@@ -11,6 +11,7 @@ import {
   getDocs,
   getDoc,
 } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -19,12 +20,20 @@ import {
   signOut as firebaseSignOut,
   User as FirebaseUser,
 } from "firebase/auth";
-import { auth, db, googleProvider, isSuperAdminEmail } from "@/lib/firebase";
+import {
+  auth,
+  db,
+  functions,
+  googleProvider,
+  isSuperAdminEmail,
+} from "@/lib/firebase";
 import {
   Booking,
   BookingAddon,
   BookingAuditEntry,
   CountyRule,
+  EmailSettings,
+  EmailTemplateKey,
   PremiumDate,
   PublicBookingSettings,
   QuoteEnquiry,
@@ -47,6 +56,10 @@ import {
   getInitialDemoBookings,
   getInitialDemoBlockouts,
 } from "@/lib/seedData";
+import {
+  DEFAULT_BOOKING_EMAIL_CONTROLS,
+  DEFAULT_EMAIL_SETTINGS,
+} from "@/lib/emailTemplates";
 
 import { DEFAULT_VAT_RATE } from "@/lib/availability";
 
@@ -65,6 +78,7 @@ export interface FrostByteExportPayload {
     siteQuestions?: SiteQuestion[];
     publicBookingSettings?: PublicBookingSettings;
     quoteEnquiries?: QuoteEnquiry[];
+    emailSettings?: EmailSettings;
   };
 }
 
@@ -88,6 +102,7 @@ interface FrostByteContextType {
   publicBookingSettings: PublicBookingSettings;
   quoteEnquiries: QuoteEnquiry[];
   vatRate: number;
+  emailSettings: EmailSettings;
 
   // Auth & Quick Persona Switcher
   loginWithEmail: (email: string, pass: string) => Promise<void>;
@@ -125,6 +140,12 @@ interface FrostByteContextType {
   exportAllData: () => FrostByteExportPayload;
   importAllData: (payload: FrostByteExportPayload) => Promise<void>;
   saveVatRate: (vatRate: number) => Promise<void>;
+  saveEmailSettings: (settings: EmailSettings) => Promise<void>;
+  resetEmailSettings: () => Promise<void>;
+  resendBookingEmail: (
+    bookingId: string,
+    templateKey: EmailTemplateKey
+  ) => Promise<unknown>;
   reseedDefaultData: () => Promise<void>;
 }
 
@@ -145,6 +166,7 @@ const LS_KEYS = {
   PUBLIC_BOOKING_SETTINGS: "fb_public_booking_settings_v1",
   QUOTE_ENQUIRIES: "fb_quote_enquiries_v1",
   SYSTEM_SETTINGS: "fb_system_settings_v1",
+  EMAIL_SETTINGS: "fb_email_settings_v1",
   PREVIEW_UID: "fb_preview_uid_v1",
 };
 
@@ -158,6 +180,31 @@ const mergeWithDefaultCounties = (existing: CountyRule[]): { merged: CountyRule[
     a.county.localeCompare(b.county)
   );
   return { merged, missing };
+};
+
+const normalizeEmailSettings = (
+  raw?: Partial<EmailSettings> | null
+): EmailSettings => {
+  const templates = { ...DEFAULT_EMAIL_SETTINGS.templates };
+  if (raw?.templates) {
+    (Object.keys(DEFAULT_EMAIL_SETTINGS.templates) as EmailTemplateKey[]).forEach(
+      (key) => {
+        if (raw.templates?.[key]) {
+          templates[key] = {
+            ...DEFAULT_EMAIL_SETTINGS.templates[key],
+            ...raw.templates[key],
+            key,
+          };
+        }
+      }
+    );
+  }
+  return {
+    ...DEFAULT_EMAIL_SETTINGS,
+    ...raw,
+    id: raw?.id || "default",
+    templates,
+  };
 };
 
 const normalizeCategory = (cat: Partial<TrailerCategory> & { id: string }): TrailerCategory => {
@@ -206,6 +253,9 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     useState<PublicBookingSettings>(DEFAULT_PUBLIC_BOOKING_SETTINGS);
   const [quoteEnquiries, setQuoteEnquiries] = useState<QuoteEnquiry[]>([]);
   const [vatRate, setVatRate] = useState<number>(DEFAULT_VAT_RATE);
+  const [emailSettings, setEmailSettings] = useState<EmailSettings>(
+    DEFAULT_EMAIL_SETTINGS
+  );
 
   // Load local storage cache first for instant zero-latency UI, or refresh demo dates to client Date.now()
   useEffect(() => {
@@ -257,6 +307,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
             setVatRate(parsedSys.vatRate);
           }
         }
+        const es = localStorage.getItem(LS_KEYS.EMAIL_SETTINGS);
+        if (es) {
+          setEmailSettings(normalizeEmailSettings(JSON.parse(es) as Partial<EmailSettings>));
+        }
       } catch {
         // ignore local storage parse issue
       }
@@ -303,6 +357,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
           doc(db, "appSettings", "publicBooking"),
           DEFAULT_PUBLIC_BOOKING_SETTINGS
         );
+        batch.set(doc(db, "emailSettings", "default"), DEFAULT_EMAIL_SETTINGS);
         await batch.commit();
       } else {
         // Ensure newer collections/docs are seeded even on existing databases
@@ -578,6 +633,23 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       handleSnapshotError
     );
 
+    const unsubEmailSettings = onSnapshot(
+      doc(db, "emailSettings", "default"),
+      (snap) => {
+        if (snap.exists()) {
+          const normalized = normalizeEmailSettings(
+            snap.data() as Partial<EmailSettings>
+          );
+          setEmailSettings(normalized);
+          localStorage.setItem(
+            LS_KEYS.EMAIL_SETTINGS,
+            JSON.stringify(normalized)
+          );
+        }
+      },
+      () => {}
+    );
+
     return () => {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
@@ -595,6 +667,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       unsubPublicBookingSettings();
       unsubQuoteEnquiries();
       unsubSettings();
+      unsubEmailSettings();
     };
   }, []);
 
@@ -730,8 +803,13 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       ...newEntries,
     ];
 
+    const resolvedEmailControls =
+      booking.emailControls ??
+      (!existing ? { ...DEFAULT_BOOKING_EMAIL_CONTROLS } : existing.emailControls);
+
     const clean = stripUndefined({
       ...booking,
+      emailControls: resolvedEmailControls,
       auditLogs: mergedAuditLogs,
       updatedAt: nowIso,
     });
@@ -1208,6 +1286,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       siteQuestions,
       publicBookingSettings,
       quoteEnquiries,
+      emailSettings,
     },
   });
 
@@ -1306,6 +1385,12 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       d.quoteEnquiries?.forEach((qe) =>
         batch.set(doc(db, "quoteEnquiries", qe.id), stripUndefined(qe))
       );
+      if (d.emailSettings) {
+        batch.set(
+          doc(db, "emailSettings", "default"),
+          stripUndefined(normalizeEmailSettings(d.emailSettings))
+        );
+      }
       await batch.commit();
       setFirestoreConnected(true);
     } catch (err) {
@@ -1336,6 +1421,49 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const saveEmailSettings = async (settings: EmailSettings) => {
+    const clean = stripUndefined(
+      normalizeEmailSettings({
+        ...settings,
+        id: "default",
+        updatedAt: new Date().toISOString(),
+      })
+    );
+    setEmailSettings(clean);
+    localStorage.setItem(LS_KEYS.EMAIL_SETTINGS, JSON.stringify(clean));
+    try {
+      await setDoc(doc(db, "emailSettings", "default"), clean);
+    } catch (err) {
+      console.warn("Firestore saveEmailSettings fallback:", err);
+    }
+  };
+
+  const resetEmailSettings = async () => {
+    const fresh = stripUndefined({
+      ...DEFAULT_EMAIL_SETTINGS,
+      updatedAt: new Date().toISOString(),
+    });
+    setEmailSettings(fresh);
+    localStorage.setItem(LS_KEYS.EMAIL_SETTINGS, JSON.stringify(fresh));
+    try {
+      await setDoc(doc(db, "emailSettings", "default"), fresh);
+    } catch (err) {
+      console.warn("Firestore resetEmailSettings fallback:", err);
+    }
+  };
+
+  const resendBookingEmail = async (
+    bookingId: string,
+    templateKey: EmailTemplateKey
+  ) => {
+    const callable = httpsCallable<
+      { bookingId: string; templateKey: EmailTemplateKey },
+      unknown
+    >(functions, "resendBookingEmail");
+    const result = await callable({ bookingId, templateKey });
+    return result.data;
+  };
+
   const reseedDefaultData = async () => {
     const demoBookings = getInitialDemoBookings();
     const demoBlockouts = getInitialDemoBlockouts();
@@ -1349,6 +1477,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     setAddons(DEFAULT_BOOKING_ADDONS);
     setSiteQuestions(DEFAULT_SITE_QUESTIONS);
     setPublicBookingSettings(DEFAULT_PUBLIC_BOOKING_SETTINGS);
+    setEmailSettings(DEFAULT_EMAIL_SETTINGS);
 
     localStorage.setItem(
       LS_KEYS.CATEGORIES,
@@ -1377,6 +1506,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(
       LS_KEYS.PUBLIC_BOOKING_SETTINGS,
       JSON.stringify(DEFAULT_PUBLIC_BOOKING_SETTINGS)
+    );
+    localStorage.setItem(
+      LS_KEYS.EMAIL_SETTINGS,
+      JSON.stringify(DEFAULT_EMAIL_SETTINGS)
     );
 
     try {
@@ -1412,6 +1545,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         doc(db, "appSettings", "publicBooking"),
         stripUndefined(DEFAULT_PUBLIC_BOOKING_SETTINGS)
       );
+      batch.set(
+        doc(db, "emailSettings", "default"),
+        stripUndefined(DEFAULT_EMAIL_SETTINGS)
+      );
       await batch.commit();
       setFirestoreConnected(true);
     } catch (err) {
@@ -1439,6 +1576,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         publicBookingSettings,
         quoteEnquiries,
         vatRate,
+        emailSettings,
         loginWithEmail,
         registerCustomerWithEmail,
         loginWithGoogle,
@@ -1468,6 +1606,9 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         exportAllData,
         importAllData,
         saveVatRate,
+        saveEmailSettings,
+        resetEmailSettings,
+        resendBookingEmail,
         reseedDefaultData,
       }}
     >

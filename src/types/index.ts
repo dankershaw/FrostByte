@@ -37,6 +37,7 @@ export interface UserProfile {
   inviteToken?: string; // Magic/invite login token for admin-created customers
   inviteCreatedAt?: string;
   photoURL?: string;
+  sendWelcomeEmail?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -288,6 +289,10 @@ export interface Booking {
   premiumSurchargeTotal?: number;
   auditLogs?: BookingAuditEntry[];
 
+  // 13. Automated Email Controls & Delivery Logs
+  emailControls?: BookingEmailControls;
+  emailLogs?: BookingEmailLogEntry[];
+
   createdAt: string;
   updatedAt: string;
 }
@@ -303,6 +308,49 @@ export interface BookingAuditEntry {
   timestamp: string;
   actor: string;
   action: string;
+  note?: string;
+}
+
+export type EmailTemplateKey =
+  | "account_welcome_sso"
+  | "new_booking"
+  | "complete_booking_form"
+  | "booking_completed_review";
+
+export interface EmailTemplateConfig {
+  key: EmailTemplateKey;
+  name: string;
+  description: string;
+  enabled: boolean;
+  subject: string;
+  body: string;
+  updatedAt: string;
+}
+
+export interface EmailSettings {
+  id: string;
+  senderName: string;
+  replyToEmail: string;
+  templates: Record<EmailTemplateKey, EmailTemplateConfig>;
+  updatedAt: string;
+}
+
+export interface BookingEmailControls {
+  sendAccountWelcomeEmail: boolean;
+  sendNewBookingEmail: boolean;
+  sendCompleteFormEmail: boolean;
+  sendCompletionReviewEmail: boolean;
+}
+
+export interface BookingEmailLogEntry {
+  id: string;
+  templateKey: EmailTemplateKey;
+  to: string;
+  subject: string;
+  status: "queued" | "skipped_by_admin" | "skipped_disabled" | "failed";
+  sentAt: string;
+  triggeredBy: string;
+  mailDocId?: string;
   note?: string;
 }
 

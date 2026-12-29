@@ -775,6 +775,12 @@ function BookingFormInner({ embed = false }: { embed?: boolean }) {
         depositTotal: pricing.depositTotal,
         paymentStatus: "unpaid",
         status: "Pending Approval",
+        emailControls: {
+          sendAccountWelcomeEmail: true,
+          sendNewBookingEmail: true,
+          sendCompleteFormEmail: true,
+          sendCompletionReviewEmail: true,
+        },
         createdAt: nowIso,
         updatedAt: nowIso,
       };

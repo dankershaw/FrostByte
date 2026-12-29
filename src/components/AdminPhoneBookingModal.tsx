@@ -6,6 +6,7 @@ import { useFrostByte } from "@/context/FrostByteContext";
 import {
   Booking,
   BookedTrailerItem,
+  BookingEmailControls,
   StorageTemperatureOption,
   UserProfile,
 } from "@/types";
@@ -15,6 +16,7 @@ import {
   isValidWhat3Words,
   normalizeWhat3Words,
 } from "@/lib/availability";
+import { DEFAULT_BOOKING_EMAIL_CONTROLS } from "@/lib/emailTemplates";
 import {
   X,
   PhoneCall,
@@ -114,10 +116,13 @@ export function AdminPhoneBookingModal({
   const [adminDiscount, setAdminDiscount] = useState<string>("0");
   const [priceOverrideNote, setPriceOverrideNote] = useState("");
   const [adminInternalNotes, setAdminInternalNotes] = useState("");
+  const [emailControls, setEmailControls] = useState<BookingEmailControls>({
+    ...DEFAULT_BOOKING_EMAIL_CONTROLS,
+  });
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Step 4: Generated Booking & Simulated Emails
+  // Step 4: Generated Booking & Firebase Email Status
   const [createdBooking, setCreatedBooking] = useState<Booking | null>(null);
   const [createdCustomer, setCreatedCustomer] = useState<UserProfile | null>(
     null
@@ -229,6 +234,7 @@ export function AdminPhoneBookingModal({
     setAdminDiscount("0");
     setPriceOverrideNote("");
     setAdminInternalNotes("");
+    setEmailControls({ ...DEFAULT_BOOKING_EMAIL_CONTROLS });
     setErrorMsg(null);
     setCreatedBooking(null);
     setCreatedCustomer(null);
@@ -314,6 +320,7 @@ export function AdminPhoneBookingModal({
             companyName: newCompany.trim() || undefined,
             inviteToken,
             inviteCreatedAt: nowIso,
+            sendWelcomeEmail: emailControls.sendAccountWelcomeEmail,
             createdAt: nowIso,
             updatedAt: nowIso,
           };
@@ -417,6 +424,7 @@ export function AdminPhoneBookingModal({
         adminInternalNotes:
           adminInternalNotes.trim() ||
           "Created by admin via phone booking desk.",
+        emailControls: { ...emailControls },
         createdAt: nowIso,
         updatedAt: nowIso,
       };
@@ -466,7 +474,7 @@ export function AdminPhoneBookingModal({
                 {step === 1 && "Customer Lookup / Create"}
                 {step === 2 && "Dates & Live Trailer Availability"}
                 {step === 3 && "Phone Price Quote & Generate Booking"}
-                {step === 4 && "Simulated Emails & Customer Links"}
+                {step === 4 && "Email Dispatch & Customer Links"}
               </p>
             </div>
           </div>
@@ -1008,6 +1016,119 @@ export function AdminPhoneBookingModal({
                   </div>
                 </div>
 
+                {/* Email Notification Controls */}
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Mail className="w-4 h-4 text-[#12458D]" />
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Email Notification Controls
+                    </h3>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Choose which automated Firebase emails are queued for this
+                    booking.
+                  </p>
+                  <div className="space-y-2 text-xs">
+                    <label
+                      className={`flex items-start gap-2.5 p-2.5 rounded-lg border bg-white cursor-pointer transition ${
+                        createNewCustomer
+                          ? "border-slate-200 hover:border-[#12458D]"
+                          : "border-slate-100 opacity-60"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={emailControls.sendAccountWelcomeEmail}
+                        onChange={(e) =>
+                          setEmailControls((prev) => ({
+                            ...prev,
+                            sendAccountWelcomeEmail: e.target.checked,
+                          }))
+                        }
+                        className="mt-0.5 rounded text-[#12458D]"
+                      />
+                      <div>
+                        <span className="font-semibold text-slate-900 block">
+                          Account Welcome &amp; SSO Link
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          {createNewCustomer
+                            ? "Sends passwordless sign-in link to new customer."
+                            : "Applies when creating a new customer account."}
+                        </span>
+                      </div>
+                    </label>
+
+                    <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-white hover:border-[#12458D] cursor-pointer transition">
+                      <input
+                        type="checkbox"
+                        checked={emailControls.sendNewBookingEmail}
+                        onChange={(e) =>
+                          setEmailControls((prev) => ({
+                            ...prev,
+                            sendNewBookingEmail: e.target.checked,
+                          }))
+                        }
+                        className="mt-0.5 rounded text-[#12458D]"
+                      />
+                      <div>
+                        <span className="font-semibold text-slate-900 block">
+                          New Booking Received
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          Sends booking reference and date summary.
+                        </span>
+                      </div>
+                    </label>
+
+                    <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-white hover:border-[#12458D] cursor-pointer transition">
+                      <input
+                        type="checkbox"
+                        checked={emailControls.sendCompleteFormEmail}
+                        onChange={(e) =>
+                          setEmailControls((prev) => ({
+                            ...prev,
+                            sendCompleteFormEmail: e.target.checked,
+                          }))
+                        }
+                        className="mt-0.5 rounded text-[#12458D]"
+                      />
+                      <div>
+                        <span className="font-semibold text-slate-900 block">
+                          Complete Booking Form &amp; Deposit Link
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          Prompts customer to pay deposit and finish delivery
+                          details.
+                        </span>
+                      </div>
+                    </label>
+
+                    <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-white hover:border-[#12458D] cursor-pointer transition">
+                      <input
+                        type="checkbox"
+                        checked={emailControls.sendCompletionReviewEmail}
+                        onChange={(e) =>
+                          setEmailControls((prev) => ({
+                            ...prev,
+                            sendCompletionReviewEmail: e.target.checked,
+                          }))
+                        }
+                        className="mt-0.5 rounded text-[#12458D]"
+                      />
+                      <div>
+                        <span className="font-semibold text-slate-900 block">
+                          Booking Completed &amp; Google Review Request
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          Automatically sent when hire status moves to
+                          Completed.
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
                 <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
                   <p className="font-bold">What happens next?</p>
                   <p>
@@ -1116,131 +1237,243 @@ export function AdminPhoneBookingModal({
             </div>
           )}
 
-          {/* STEP 4: SIMULATED EMAIL OUTBOX */}
-          {step === 4 && createdBooking && createdCustomer && (
-            <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-                  <div>
-                    <h3 className="text-sm font-bold text-emerald-950">
-                      Booking {createdBooking.bookingReference} Created
-                      (Awaiting Deposit &amp; Info)
-                    </h3>
-                    <p className="text-xs text-emerald-800">
-                      Unit(s){" "}
-                      {createdBooking.trailers
-                        .map((t) => `#${t.allocatedUnitCode}`)
-                        .join(", ")}{" "}
-                      reserved for {createdBooking.dropOffDate} to{" "}
-                      {createdBooking.pickUpDate}.
-                    </p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full bg-orange-100 text-orange-900 border border-orange-300 text-xs font-bold shrink-0">
-                  Not Yet Confirmed
+          {/* STEP 4: FIREBASE EMAIL DISPATCH & CUSTOMER LINKS */}
+          {step === 4 && createdBooking && createdCustomer && (() => {
+            const liveCreatedBooking =
+              bookings.find((b) => b.id === createdBooking.id) || createdBooking;
+            const controls =
+              liveCreatedBooking.emailControls || DEFAULT_BOOKING_EMAIL_CONTROLS;
+            const logs = liveCreatedBooking.emailLogs || [];
+
+            const getTemplateLog = (key: string) =>
+              [...logs].reverse().find((l) => l.templateKey === key);
+
+            const renderStatusBadge = (
+              enabled: boolean,
+              templateKey: string,
+              notApplicableLabel?: string
+            ) => {
+              if (notApplicableLabel) {
+                return (
+                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                    {notApplicableLabel}
+                  </span>
+                );
+              }
+              const log = getTemplateLog(templateKey);
+              if (log) {
+                const badgeClass =
+                  log.status === "queued"
+                    ? "bg-emerald-100 text-emerald-800"
+                    : log.status === "failed"
+                    ? "bg-red-100 text-red-800"
+                    : "bg-slate-200 text-slate-700";
+                const label =
+                  log.status === "queued"
+                    ? "Queued via Firebase"
+                    : log.status === "skipped_by_admin"
+                    ? "Skipped by Admin"
+                    : log.status === "skipped_disabled"
+                    ? "Template Disabled"
+                    : "Failed";
+                return (
+                  <span
+                    className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${badgeClass}`}
+                  >
+                    {label}
+                  </span>
+                );
+              }
+              return enabled ? (
+                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                  Queued via Firebase
                 </span>
-              </div>
+              ) : (
+                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                  Skipped by Admin
+                </span>
+              );
+            };
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Email 1: New Account Login Link */}
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#12458D]">
-                      <Mail className="w-4 h-4" />
+            return (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+                    <div>
+                      <h3 className="text-sm font-bold text-emerald-950">
+                        Booking {liveCreatedBooking.bookingReference} Created
+                        (Awaiting Deposit &amp; Info)
+                      </h3>
+                      <p className="text-xs text-emerald-800">
+                        Unit(s){" "}
+                        {liveCreatedBooking.trailers
+                          .map((t) => `#${t.allocatedUnitCode}`)
+                          .join(", ")}{" "}
+                        reserved for {liveCreatedBooking.dropOffDate} to{" "}
+                        {liveCreatedBooking.pickUpDate}.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-orange-100 text-orange-900 border border-orange-300 text-xs font-bold shrink-0">
+                    Not Yet Confirmed
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Email 1: New Account Welcome & SSO Link */}
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#12458D]">
+                        <Mail className="w-4 h-4 shrink-0" />
+                        {wasNewCustomer
+                          ? "Account Welcome & SSO Link"
+                          : "Existing Customer Account"}
+                      </span>
+                      {renderStatusBadge(
+                        controls.sendAccountWelcomeEmail,
+                        "account_welcome_sso",
+                        wasNewCustomer ? undefined : "Existing Account"
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-600">
                       {wasNewCustomer
-                        ? "Email 1: New Account Login Link (Sent)"
-                        : "Existing Customer Account"}
-                    </span>
-                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-sky-100 text-[#12458D]">
-                      {createdCustomer.email}
-                    </span>
+                        ? controls.sendAccountWelcomeEmail
+                          ? `Firebase will email a passwordless SSO sign-in link to ${createdCustomer.email}.`
+                          : `Welcome email was skipped by admin. Share this sign-in link manually if needed:`
+                        : `${createdCustomer.firstName} already has an account (${createdCustomer.email}) and can sign in directly:`}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={inviteUrl}
+                        className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-mono text-slate-700"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(inviteUrl, "invite")}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700"
+                      >
+                        {copiedLink === "invite" ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        Copy
+                      </button>
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-600">
-                    {wasNewCustomer
-                      ? `Hi ${createdCustomer.firstName}, your FrostByte customer account has been created. Use this magic link to sign in:`
-                      : `${createdCustomer.firstName} already has an account and can sign in directly:`}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      readOnly
-                      value={inviteUrl}
-                      className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-mono text-slate-700"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard(inviteUrl, "invite")}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700"
-                    >
-                      {copiedLink === "invite" ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
+
+                  {/* Email 2: Booking Received & Complete Form */}
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                        <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+                        Booking Confirmation &amp; Form
+                      </span>
+                      {renderStatusBadge(
+                        controls.sendNewBookingEmail,
+                        "new_booking"
                       )}
-                      Copy
-                    </button>
+                    </div>
+                    <div className="bg-white rounded-lg border border-slate-200 p-3 text-xs text-slate-700 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold">
+                          New Booking Email
+                        </span>
+                        {renderStatusBadge(
+                          controls.sendNewBookingEmail,
+                          "new_booking"
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold">
+                          Complete Booking Form Email
+                        </span>
+                        {renderStatusBadge(
+                          controls.sendCompleteFormEmail,
+                          "complete_booking_form"
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold">
+                          Post-Hire Google Review Email
+                        </span>
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-sky-100 text-[#12458D]">
+                          {controls.sendCompletionReviewEmail
+                            ? "Armed for Completion"
+                            : "Skipped by Admin"}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={portalUrl}
+                        className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-mono text-slate-700"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(portalUrl, "portal")}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700"
+                      >
+                        {copiedLink === "portal" ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        Copy
+                      </button>
+                    </div>
                   </div>
                 </div>
 
-                {/* Email 2: Unconfirmed Booking Email */}
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                      <Sparkles className="w-4 h-4 text-amber-500" />
-                      Email 2: Booking Received (Unconfirmed)
-                    </span>
-                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-900">
-                      Action Required
-                    </span>
+                {/* Live Email Delivery Logs */}
+                {logs.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Live Firebase Email Delivery Log ({logs.length})
+                    </h4>
+                    <div className="divide-y divide-slate-100 text-xs">
+                      {logs.map((log) => (
+                        <div
+                          key={log.id}
+                          className="py-2 flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div>
+                            <span className="font-semibold text-slate-900">
+                              {log.templateKey}
+                            </span>
+                            <span className="text-slate-500 ml-2">
+                              → {log.to}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
+                                log.status === "queued"
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : log.status === "failed"
+                                  ? "bg-red-100 text-red-800"
+                                  : "bg-slate-200 text-slate-700"
+                              }`}
+                            >
+                              {log.status}
+                            </span>
+                            <span className="text-[11px] text-slate-400">
+                              {new Date(log.sentAt).toLocaleTimeString()}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <div className="bg-white rounded-lg border border-slate-200 p-3 text-xs text-slate-700 space-y-1.5">
-                    <p>
-                      <strong>Subject:</strong> FrostByte Booking{" "}
-                      {createdBooking.bookingReference} — Action Required to
-                      Confirm
-                    </p>
-                    <p>
-                      Your booking for{" "}
-                      <strong>{createdBooking.eventName}</strong> (
-                      {createdBooking.dropOffDate} –{" "}
-                      {createdBooking.pickUpDate}) is in our system,{" "}
-                      <strong>but is not yet confirmed</strong>.
-                    </p>
-                    <p>
-                      Please log in to pay your{" "}
-                      <strong>
-                        £{(createdBooking.depositAmount || 100).toFixed(2)}{" "}
-                        deposit
-                      </strong>{" "}
-                      and complete the{" "}
-                      <strong>delivery questionnaire</strong>.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      readOnly
-                      value={portalUrl}
-                      className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-mono text-slate-700"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard(portalUrl, "portal")}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700"
-                    >
-                      {copiedLink === "portal" ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                      Copy
-                    </button>
-                  </div>
-                </div>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* Footer */}
