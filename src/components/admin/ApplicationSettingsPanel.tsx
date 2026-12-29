@@ -4,25 +4,29 @@ import React, { useMemo, useState } from "react";
 import { useFrostByte } from "@/context/FrostByteContext";
 import { isStaffUser } from "@/lib/roles";
 import { AdminStaffManager } from "@/components/admin/AdminStaffManager";
+import { EmailTemplatesSettingsManager } from "@/components/admin/EmailTemplatesSettingsManager";
 import { FrostByteSettingsManager } from "@/components/admin/FrostByteSettingsManager";
+import { EMAIL_TEMPLATE_KEYS } from "@/lib/emailTemplates";
 import {
   CalendarRange,
   CheckCircle2,
   Database,
   HardDrive,
+  Mail,
   MapPin,
   Percent,
   RotateCcw,
   ShieldCheck,
 } from "lucide-react";
 
-export type SettingsSection = "users" | "surcharges" | "coverage" | "system";
+export type SettingsSection = "users" | "emails" | "surcharges" | "coverage" | "system";
 
 export function resolveSettingsSection(
   param: string | null | undefined
 ): SettingsSection {
   if (
     param === "users" ||
+    param === "emails" ||
     param === "surcharges" ||
     param === "coverage" ||
     param === "system"
@@ -46,6 +50,7 @@ export function ApplicationSettingsPanel({
     premiumDates,
     counties,
     vatRate,
+    emailSettings,
     saveUserProfile,
     deleteUserProfile,
     saveVatRate,
@@ -111,6 +116,13 @@ export function ApplicationSettingsPanel({
       description: "Admins, drivers & panel permissions",
       icon: <ShieldCheck className="w-4 h-4" />,
       badge: staffUsers.length,
+    },
+    {
+      id: "emails",
+      label: "Email Templates",
+      description: "Customer notifications & SSO emails",
+      icon: <Mail className="w-4 h-4" />,
+      badge: `${EMAIL_TEMPLATE_KEYS.filter((k) => emailSettings.templates[k]?.enabled).length}/${EMAIL_TEMPLATE_KEYS.length}`,
     },
     {
       id: "surcharges",
@@ -204,6 +216,8 @@ export function ApplicationSettingsPanel({
               onDeleteStaff={deleteUserProfile}
             />
           )}
+
+          {activeSection === "emails" && <EmailTemplatesSettingsManager />}
 
           {activeSection === "surcharges" && (
             <FrostByteSettingsManager section="surcharges" />

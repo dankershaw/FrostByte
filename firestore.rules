@@ -1,0 +1,55 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email != null &&
+          request.auth.token.email.lower() == 'dankershaw4@gmail.com') ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          (
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true ||
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+          ))
+      );
+    }
+
+    // Outbound email queue: only Cloud Functions (via firebase-admin) may read/write.
+    match /mail/{docId} {
+      allow read, write: if false;
+    }
+
+    // Email templates & sender settings: authenticated users can read, only admins can write.
+    match /emailSettings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Existing application collections.
+    match /trailerCategories/{docId} {
+      allow read, write: if true;
+    }
+    match /trailerUnits/{docId} {
+      allow read, write: if true;
+    }
+    match /bookings/{docId} {
+      allow read, write: if true;
+    }
+    match /blockouts/{docId} {
+      allow read, write: if true;
+    }
+    match /users/{docId} {
+      allow read, write: if true;
+    }
+    match /premiumDates/{docId} {
+      allow read, write: if true;
+    }
+    match /counties/{docId} {
+      allow read, write: if true;
+    }
+  }
+}

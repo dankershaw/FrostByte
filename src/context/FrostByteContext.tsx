@@ -10,6 +10,7 @@ import {
   writeBatch,
   getDocs,
 } from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -18,11 +19,19 @@ import {
   signOut as firebaseSignOut,
   User as FirebaseUser,
 } from "firebase/auth";
-import { auth, db, googleProvider, isSuperAdminEmail } from "@/lib/firebase";
+import {
+  auth,
+  db,
+  functions,
+  googleProvider,
+  isSuperAdminEmail,
+} from "@/lib/firebase";
 import {
   Booking,
   BookingAuditEntry,
   CountyRule,
+  EmailSettings,
+  EmailTemplateKey,
   PremiumDate,
   TrailerBlockout,
   TrailerCategory,
@@ -39,8 +48,27 @@ import {
   getInitialDemoBookings,
   getInitialDemoBlockouts,
 } from "@/lib/seedData";
+import {
+  DEFAULT_BOOKING_EMAIL_CONTROLS,
+  DEFAULT_EMAIL_SETTINGS,
+} from "@/lib/emailTemplates";
 
 import { DEFAULT_VAT_RATE } from "@/lib/availability";
+
+export interface FrostByteExportPayload {
+  version: number;
+  exportedAt: string;
+  data: {
+    categories: TrailerCategory[];
+    units: TrailerUnit[];
+    bookings: Booking[];
+    blockouts: TrailerBlockout[];
+    users: UserProfile[];
+    premiumDates: PremiumDate[];
+    counties: CountyRule[];
+    emailSettings?: EmailSettings;
+  };
+}
 
 interface FrostByteContextType {
   firebaseUser: FirebaseUser | null;
@@ -58,6 +86,7 @@ interface FrostByteContextType {
   premiumDates: PremiumDate[];
   counties: CountyRule[];
   vatRate: number;
+  emailSettings: EmailSettings;
 
   // Auth & Quick Persona Switcher
   loginWithEmail: (email: string, pass: string) => Promise<void>;
@@ -86,6 +115,14 @@ interface FrostByteContextType {
   saveCounty: (county: CountyRule) => Promise<void>;
   deleteCounty: (id: string) => Promise<void>;
   saveVatRate: (vatRate: number) => Promise<void>;
+  saveEmailSettings: (settings: EmailSettings) => Promise<void>;
+  resetEmailSettings: () => Promise<void>;
+  resendBookingEmail: (
+    bookingId: string,
+    templateKey: EmailTemplateKey
+  ) => Promise<unknown>;
+  exportAllData: () => FrostByteExportPayload;
+  importAllData: (payload: FrostByteExportPayload) => Promise<void>;
   reseedDefaultData: () => Promise<void>;
 }
 
@@ -102,6 +139,7 @@ const LS_KEYS = {
   PREMIUM_DATES: "fb_premium_dates_v1",
   COUNTIES: "fb_counties_v1",
   SYSTEM_SETTINGS: "fb_system_settings_v1",
+  EMAIL_SETTINGS: "fb_email_settings_v1",
   PREVIEW_UID: "fb_preview_uid_v1",
 };
 
@@ -115,6 +153,31 @@ const mergeWithDefaultCounties = (existing: CountyRule[]): { merged: CountyRule[
     a.county.localeCompare(b.county)
   );
   return { merged, missing };
+};
+
+const normalizeEmailSettings = (
+  raw?: Partial<EmailSettings> | null
+): EmailSettings => {
+  const templates = { ...DEFAULT_EMAIL_SETTINGS.templates };
+  if (raw?.templates) {
+    (Object.keys(DEFAULT_EMAIL_SETTINGS.templates) as EmailTemplateKey[]).forEach(
+      (key) => {
+        if (raw.templates?.[key]) {
+          templates[key] = {
+            ...DEFAULT_EMAIL_SETTINGS.templates[key],
+            ...raw.templates[key],
+            key,
+          };
+        }
+      }
+    );
+  }
+  return {
+    ...DEFAULT_EMAIL_SETTINGS,
+    ...raw,
+    id: raw?.id || "default",
+    templates,
+  };
 };
 
 const normalizeCategory = (cat: Partial<TrailerCategory> & { id: string }): TrailerCategory => {
@@ -156,6 +219,9 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
   );
   const [counties, setCounties] = useState<CountyRule[]>(DEFAULT_COUNTIES);
   const [vatRate, setVatRate] = useState<number>(DEFAULT_VAT_RATE);
+  const [emailSettings, setEmailSettings] = useState<EmailSettings>(
+    DEFAULT_EMAIL_SETTINGS
+  );
 
   // Load local storage cache first for instant zero-latency UI, or refresh demo dates to client Date.now()
   useEffect(() => {
@@ -196,6 +262,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
           setVatRate(parsedSys.vatRate);
         }
       }
+      const es = localStorage.getItem(LS_KEYS.EMAIL_SETTINGS);
+      if (es) {
+        setEmailSettings(normalizeEmailSettings(JSON.parse(es) as Partial<EmailSettings>));
+      }
     } catch {
       // ignore local storage parse issue
     }
@@ -228,6 +298,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         DEFAULT_COUNTIES.forEach((ct) => {
           batch.set(doc(db, "counties", ct.id), ct);
         });
+        batch.set(doc(db, "emailSettings", "default"), DEFAULT_EMAIL_SETTINGS);
         await batch.commit();
       }
       setFirestoreConnected(true);
@@ -421,6 +492,23 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       handleSnapshotError
     );
 
+    const unsubEmailSettings = onSnapshot(
+      doc(db, "emailSettings", "default"),
+      (snap) => {
+        if (snap.exists()) {
+          const normalized = normalizeEmailSettings(
+            snap.data() as Partial<EmailSettings>
+          );
+          setEmailSettings(normalized);
+          localStorage.setItem(
+            LS_KEYS.EMAIL_SETTINGS,
+            JSON.stringify(normalized)
+          );
+        }
+      },
+      () => {}
+    );
+
     return () => {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
@@ -434,6 +522,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       unsubPremiumDates();
       unsubCounties();
       unsubSettings();
+      unsubEmailSettings();
     };
   }, []);
 
@@ -569,8 +658,13 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       ...newEntries,
     ];
 
+    const resolvedEmailControls =
+      booking.emailControls ??
+      (!existing ? { ...DEFAULT_BOOKING_EMAIL_CONTROLS } : existing.emailControls);
+
     const clean = stripUndefined({
       ...booking,
+      emailControls: resolvedEmailControls,
       auditLogs: mergedAuditLogs,
       updatedAt: nowIso,
     });
@@ -945,6 +1039,140 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const saveEmailSettings = async (settings: EmailSettings) => {
+    const clean = stripUndefined(
+      normalizeEmailSettings({
+        ...settings,
+        id: "default",
+        updatedAt: new Date().toISOString(),
+      })
+    );
+    setEmailSettings(clean);
+    localStorage.setItem(LS_KEYS.EMAIL_SETTINGS, JSON.stringify(clean));
+    try {
+      await setDoc(doc(db, "emailSettings", "default"), clean);
+    } catch (err) {
+      console.warn("Firestore saveEmailSettings fallback:", err);
+    }
+  };
+
+  const resetEmailSettings = async () => {
+    const fresh = stripUndefined({
+      ...DEFAULT_EMAIL_SETTINGS,
+      updatedAt: new Date().toISOString(),
+    });
+    setEmailSettings(fresh);
+    localStorage.setItem(LS_KEYS.EMAIL_SETTINGS, JSON.stringify(fresh));
+    try {
+      await setDoc(doc(db, "emailSettings", "default"), fresh);
+    } catch (err) {
+      console.warn("Firestore resetEmailSettings fallback:", err);
+    }
+  };
+
+  const resendBookingEmail = async (
+    bookingId: string,
+    templateKey: EmailTemplateKey
+  ) => {
+    const callable = httpsCallable<
+      { bookingId: string; templateKey: EmailTemplateKey },
+      unknown
+    >(functions, "resendBookingEmail");
+    const result = await callable({ bookingId, templateKey });
+    return result.data;
+  };
+
+  const exportAllData = (): FrostByteExportPayload => ({
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data: {
+      categories,
+      units,
+      bookings,
+      blockouts,
+      users,
+      premiumDates,
+      counties,
+      emailSettings,
+    },
+  });
+
+  const importAllData = async (payload: FrostByteExportPayload) => {
+    const d = payload.data;
+    if (Array.isArray(d.categories)) {
+      const normalized = d.categories.map(normalizeCategory);
+      setCategories(normalized);
+      localStorage.setItem(LS_KEYS.CATEGORIES, JSON.stringify(normalized));
+    }
+    if (Array.isArray(d.units)) {
+      setUnits(d.units);
+      localStorage.setItem(LS_KEYS.UNITS, JSON.stringify(d.units));
+    }
+    if (Array.isArray(d.bookings)) {
+      setBookings(d.bookings);
+      localStorage.setItem(LS_KEYS.BOOKINGS, JSON.stringify(d.bookings));
+    }
+    if (Array.isArray(d.blockouts)) {
+      setBlockouts(d.blockouts);
+      localStorage.setItem(LS_KEYS.BLOCKOUTS, JSON.stringify(d.blockouts));
+    }
+    if (Array.isArray(d.users)) {
+      setUsers(d.users);
+      localStorage.setItem(LS_KEYS.USERS, JSON.stringify(d.users));
+    }
+    if (Array.isArray(d.premiumDates)) {
+      setPremiumDates(d.premiumDates);
+      localStorage.setItem(LS_KEYS.PREMIUM_DATES, JSON.stringify(d.premiumDates));
+    }
+    if (Array.isArray(d.counties)) {
+      setCounties(d.counties);
+      localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(d.counties));
+    }
+    if (d.emailSettings) {
+      const normalizedEmail = normalizeEmailSettings(d.emailSettings);
+      setEmailSettings(normalizedEmail);
+      localStorage.setItem(
+        LS_KEYS.EMAIL_SETTINGS,
+        JSON.stringify(normalizedEmail)
+      );
+    }
+
+    try {
+      const batch = writeBatch(db);
+      d.categories?.forEach((cat) =>
+        batch.set(doc(db, "trailerCategories", cat.id), stripUndefined(cat))
+      );
+      d.units?.forEach((unit) =>
+        batch.set(doc(db, "trailerUnits", unit.id), stripUndefined(unit))
+      );
+      d.users?.forEach((usr) =>
+        batch.set(doc(db, "users", usr.uid), stripUndefined(usr))
+      );
+      d.bookings?.forEach((bk) =>
+        batch.set(doc(db, "bookings", bk.id), stripUndefined(bk))
+      );
+      d.blockouts?.forEach((blk) =>
+        batch.set(doc(db, "blockouts", blk.id), stripUndefined(blk))
+      );
+      d.premiumDates?.forEach((pd) =>
+        batch.set(doc(db, "premiumDates", pd.id), stripUndefined(pd))
+      );
+      d.counties?.forEach((ct) =>
+        batch.set(doc(db, "counties", ct.id), stripUndefined(ct))
+      );
+      if (d.emailSettings) {
+        batch.set(
+          doc(db, "emailSettings", "default"),
+          stripUndefined(normalizeEmailSettings(d.emailSettings))
+        );
+      }
+      await batch.commit();
+      setFirestoreConnected(true);
+    } catch (err) {
+      console.warn("Firestore importAllData fallback:", err);
+    }
+  };
+
   const reseedDefaultData = async () => {
     const demoBookings = getInitialDemoBookings();
     const demoBlockouts = getInitialDemoBlockouts();
@@ -955,6 +1183,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     setBlockouts(demoBlockouts);
     setPremiumDates(DEFAULT_PREMIUM_DATES);
     setCounties(DEFAULT_COUNTIES);
+    setEmailSettings(DEFAULT_EMAIL_SETTINGS);
 
     localStorage.setItem(
       LS_KEYS.CATEGORIES,
@@ -972,6 +1201,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       JSON.stringify(DEFAULT_PREMIUM_DATES)
     );
     localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(DEFAULT_COUNTIES));
+    localStorage.setItem(
+      LS_KEYS.EMAIL_SETTINGS,
+      JSON.stringify(DEFAULT_EMAIL_SETTINGS)
+    );
 
     try {
       const batch = writeBatch(db);
@@ -996,6 +1229,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       DEFAULT_COUNTIES.forEach((ct) => {
         batch.set(doc(db, "counties", ct.id), stripUndefined(ct));
       });
+      batch.set(
+        doc(db, "emailSettings", "default"),
+        stripUndefined(DEFAULT_EMAIL_SETTINGS)
+      );
       await batch.commit();
       setFirestoreConnected(true);
     } catch (err) {
@@ -1019,6 +1256,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         premiumDates,
         counties,
         vatRate,
+        emailSettings,
         loginWithEmail,
         registerCustomerWithEmail,
         loginWithGoogle,
@@ -1039,6 +1277,11 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         saveCounty,
         deleteCounty,
         saveVatRate,
+        saveEmailSettings,
+        resetEmailSettings,
+        resendBookingEmail,
+        exportAllData,
+        importAllData,
         reseedDefaultData,
       }}
     >

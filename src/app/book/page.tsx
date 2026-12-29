@@ -546,6 +546,12 @@ export default function BookingPage() {
         depositTotal: pricing.depositTotal,
         paymentStatus: "unpaid",
         status: "Pending Approval",
+        emailControls: {
+          sendAccountWelcomeEmail: true,
+          sendNewBookingEmail: true,
+          sendCompleteFormEmail: true,
+          sendCompletionReviewEmail: true,
+        },
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };

@@ -1,9 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  isSignInWithEmailLink,
+  sendSignInLinkToEmail,
+  signInWithEmailLink,
+} from "firebase/auth";
+import { auth, isSuperAdminEmail } from "@/lib/firebase";
 import { useFrostByte } from "@/context/FrostByteContext";
 import { hasAdminAccess } from "@/lib/roles";
+import { UserProfile, UserRole } from "@/types";
 import {
   Snowflake,
   ShieldCheck,
@@ -11,7 +18,12 @@ import {
   LogIn,
   LayoutDashboard,
   AlertCircle,
+  Mail,
+  KeyRound,
+  CheckCircle2,
 } from "lucide-react";
+
+const EMAIL_FOR_SIGNIN_KEY = "fb_email_for_signin";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -19,12 +31,30 @@ export default function LoginPage() {
     loginWithEmail,
     registerCustomerWithEmail,
     loginWithGoogle,
+    saveUserProfile,
     switchPreviewUser,
     users,
   } = useFrostByte();
 
+  const isEmailLinkOnLoad =
+    typeof window !== "undefined" &&
+    isSignInWithEmailLink(auth, window.location.href);
+  const initialEmailParam =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("email") || ""
+      : "";
+  const initialStoredEmail =
+    typeof window !== "undefined"
+      ? window.localStorage.getItem(EMAIL_FOR_SIGNIN_KEY) || ""
+      : "";
+  const needsEmailConfirmOnLoad =
+    isEmailLinkOnLoad && !initialEmailParam && !initialStoredEmail;
+
   const [mode, setMode] = useState<"signin" | "register">("signin");
-  const [email, setEmail] = useState("");
+  const [signInMethod, setSignInMethod] = useState<"password" | "emailLink">(
+    needsEmailConfirmOnLoad ? "emailLink" : "password"
+  );
+  const [email, setEmail] = useState(initialEmailParam);
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -38,8 +68,26 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inviteMessage, setInviteMessage] = useState<string | null>(null);
+  const [ssoMessage, setSsoMessage] = useState<string | null>(
+    needsEmailConfirmOnLoad
+      ? "Confirm your email address below to finish signing in with your email link."
+      : null
+  );
+  const [pendingEmailLinkCompletion, setPendingEmailLinkCompletion] =
+    useState(needsEmailConfirmOnLoad);
 
-  const routeByRole = (roleOrUser: string | { isAdmin?: boolean; isDriver?: boolean; role?: string; email?: string }) => {
+  const emailLinkHandledRef = useRef(false);
+  const usersRef = useRef(users);
+
+  useEffect(() => {
+    usersRef.current = users;
+  }, [users]);
+
+  const routeByRole = (
+    roleOrUser:
+      | string
+      | { isAdmin?: boolean; isDriver?: boolean; role?: string; email?: string }
+  ) => {
     if (typeof roleOrUser === "string") {
       if (roleOrUser === "admin") router.push("/admin");
       else router.push("/book");
@@ -49,7 +97,96 @@ export default function LoginPage() {
     else router.push("/book");
   };
 
-  React.useEffect(() => {
+  const completeEmailLinkSignIn = async (targetEmail: string) => {
+    const cleanEmail = targetEmail.trim();
+    if (!cleanEmail) {
+      setError("Please enter the email address that received the sign-in link.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const cred = await signInWithEmailLink(
+        auth,
+        cleanEmail,
+        window.location.href
+      );
+      window.localStorage.removeItem(EMAIL_FOR_SIGNIN_KEY);
+
+      const resolvedEmail = cred.user.email || cleanEmail;
+      const existing = usersRef.current.find(
+        (u) =>
+          u.uid === cred.user.uid ||
+          u.email.toLowerCase() === resolvedEmail.toLowerCase()
+      );
+      const role: UserRole = isSuperAdminEmail(resolvedEmail)
+        ? "admin"
+        : existing?.role || "customer";
+      const isAdmin = isSuperAdminEmail(resolvedEmail)
+        ? true
+        : existing?.isAdmin ?? role === "admin";
+      const isDriver = existing?.isDriver ?? role === "driver";
+      const parts = (cred.user.displayName || "").split(" ");
+
+      const profile: UserProfile = {
+        ...existing,
+        uid: cred.user.uid,
+        email: resolvedEmail,
+        firstName:
+          existing?.firstName ||
+          parts[0] ||
+          resolvedEmail.split("@")[0] ||
+          "Customer",
+        lastName: existing?.lastName || parts.slice(1).join(" ") || "",
+        phone: existing?.phone || cred.user.phoneNumber || "",
+        role,
+        isAdmin,
+        isDriver,
+        createdAt: existing?.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      await saveUserProfile(profile);
+      setPendingEmailLinkCompletion(false);
+      setSsoMessage("Email link verified! Signing you in...");
+      routeByRole(profile);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Email sign-in link is invalid or expired.";
+      setError(msg);
+      setPendingEmailLinkCompletion(false);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Complete Firebase Email Link SSO on mount
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const emailParam = params.get("email");
+
+    if (
+      !emailLinkHandledRef.current &&
+      isSignInWithEmailLink(auth, window.location.href)
+    ) {
+      emailLinkHandledRef.current = true;
+      const storedEmail = window.localStorage.getItem(EMAIL_FOR_SIGNIN_KEY);
+      const emailToUse = emailParam || storedEmail;
+      if (emailToUse) {
+        const timer = setTimeout(() => {
+          void completeEmailLinkSignIn(emailToUse);
+        }, 0);
+        return () => clearTimeout(timer);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Preserve existing ?invite= support
+  useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const inviteToken = params.get("invite");
@@ -57,27 +194,50 @@ export default function LoginPage() {
 
     const matchedUser = users.find((u) => u.inviteToken === inviteToken);
     if (matchedUser) {
-      setInviteMessage(
-        `Welcome ${matchedUser.firstName}! Signing you into FrostByte...`
-      );
-      switchPreviewUser(matchedUser);
       const timer = setTimeout(() => {
+        setInviteMessage(
+          `Welcome ${matchedUser.firstName}! Signing you into FrostByte...`
+        );
+        switchPreviewUser(matchedUser);
         router.push("/book");
       }, 600);
       return () => clearTimeout(timer);
     } else {
-      setError(
-        "Invite link not recognized or expired. Please sign in or contact FrostByte."
-      );
+      const timer = setTimeout(() => {
+        setError(
+          "Invite link not recognized or expired. Please sign in or contact FrostByte."
+        );
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [users, switchPreviewUser, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSsoMessage(null);
+
+    if (pendingEmailLinkCompletion) {
+      await completeEmailLinkSignIn(email);
+      return;
+    }
+
     setLoading(true);
     try {
-      if (mode === "signin") {
+      if (mode === "signin" && signInMethod === "emailLink") {
+        const trimmedEmail = email.trim();
+        const actionCodeSettings = {
+          url: `${window.location.origin}/login?email=${encodeURIComponent(
+            trimmedEmail
+          )}`,
+          handleCodeInApp: true,
+        };
+        await sendSignInLinkToEmail(auth, trimmedEmail, actionCodeSettings);
+        window.localStorage.setItem(EMAIL_FOR_SIGNIN_KEY, trimmedEmail);
+        setSsoMessage(
+          `Sign-in link sent to ${trimmedEmail}. Check your inbox and click the link to sign in.`
+        );
+      } else if (mode === "signin") {
         await loginWithEmail(email, password);
         const isDan =
           email.trim().toLowerCase() === "dankershaw4@gmail.com";
@@ -112,6 +272,7 @@ export default function LoginPage() {
 
   const handleGoogle = async () => {
     setError(null);
+    setSsoMessage(null);
     setLoading(true);
     try {
       const profile = await loginWithGoogle();
@@ -151,8 +312,8 @@ export default function LoginPage() {
               Refrigerated Trailer Booking &amp; Fleet Admin
             </h1>
             <p className="text-sky-100 text-sm leading-relaxed">
-              Sign in with your Firebase account or create a profile to book
-              refrigerated trailers online.
+              Sign in with your Firebase account, a passwordless Email Link, or
+              create a profile to book refrigerated trailers online.
             </p>
           </div>
 
@@ -200,6 +361,7 @@ export default function LoginPage() {
               type="button"
               onClick={() => {
                 setMode("register");
+                setPendingEmailLinkCompletion(false);
                 setError(null);
               }}
               className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 ${
@@ -220,10 +382,52 @@ export default function LoginPage() {
             </div>
           )}
 
+          {ssoMessage && (
+            <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <div>{ssoMessage}</div>
+            </div>
+          )}
+
           {error && (
             <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <div>{error}</div>
+            </div>
+          )}
+
+          {mode === "signin" && !pendingEmailLinkCompletion && (
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 mb-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSignInMethod("password");
+                  setError(null);
+                }}
+                className={`py-2 px-3 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
+                  signInMethod === "password"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                Email &amp; Password
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSignInMethod("emailLink");
+                  setError(null);
+                }}
+                className={`py-2 px-3 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
+                  signInMethod === "emailLink"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Mail className="w-3.5 h-3.5" />
+                Email Link (SSO)
+              </button>
             </div>
           )}
 
@@ -339,20 +543,32 @@ export default function LoginPage() {
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Password *
-              </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-[#12458D] focus:outline-none"
-              />
-            </div>
+            {(mode === "register" ||
+              (signInMethod === "password" && !pendingEmailLinkCompletion)) && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Password *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-[#12458D] focus:outline-none"
+                />
+              </div>
+            )}
+
+            {mode === "signin" &&
+              signInMethod === "emailLink" &&
+              !pendingEmailLinkCompletion && (
+                <p className="text-xs text-slate-500">
+                  We&apos;ll email you a one-click Firebase sign-in link—no
+                  password needed.
+                </p>
+              )}
 
             <button
               type="submit"
@@ -361,6 +577,10 @@ export default function LoginPage() {
             >
               {loading
                 ? "Authenticating with Firebase..."
+                : pendingEmailLinkCompletion
+                ? "Complete Email Link Sign-In"
+                : mode === "signin" && signInMethod === "emailLink"
+                ? "Send Sign-In Link (SSO)"
                 : mode === "signin"
                 ? "Sign In to FrostByte"
                 : "Create Account & Continue"}
