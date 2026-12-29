@@ -3,7 +3,10 @@
 import React, { useEffect } from "react";
 import { Booking, PaymentStatus, ProofOfOperation } from "@/types";
 import { useFrostByte } from "@/context/FrostByteContext";
-import { normalizeWhat3Words } from "@/lib/availability";
+import {
+  getAvailableUnitsForCategory,
+  normalizeWhat3Words,
+} from "@/lib/availability";
 import { hasAdminAccess } from "@/lib/roles";
 import {
   X,
@@ -139,7 +142,7 @@ export function BookingDetailModal({
   booking,
   onClose,
 }: BookingDetailModalProps) {
-  const { bookings, currentUser, saveBooking } = useFrostByte();
+  const { bookings, units, blockouts, currentUser, saveBooking } = useFrostByte();
 
   useEffect(() => {
     if (!booking) return;
@@ -207,10 +210,10 @@ export function BookingDetailModal({
                   Hire Schedule ({booking.hireDays} Days)
                 </p>
                 <p className="text-sm font-bold text-slate-900">
-                  Drop-Off: {booking.dropOffDate}
+                  Drop Off: {booking.dropOffDate}
                 </p>
                 <p className="text-sm font-bold text-slate-900">
-                  Pick-Up: {booking.pickUpDate}
+                  Collection: {booking.pickUpDate}
                 </p>
                 {booking.eventDate && (
                   <p className="text-xs text-slate-600 mt-0.5">
@@ -259,16 +262,46 @@ export function BookingDetailModal({
                 <p className="text-xs text-slate-500 font-medium">
                   Driver Allocation
                 </p>
-                <p className="text-xs text-slate-800">
-                  <strong>Delivery:</strong>{" "}
-                  {booking.deliveryDriverName || "Awaiting driver dispatch"}
-                </p>
-                <p className="text-xs text-slate-800 mt-0.5">
-                  <strong>Collection:</strong>{" "}
-                  {booking.collectionDriverName ||
-                    booking.deliveryDriverName ||
-                    "Awaiting driver dispatch"}
-                </p>
+                {liveBooking.trailers.length > 1 ? (
+                  <div className="space-y-1 mt-0.5">
+                    {liveBooking.trailers.map((tr, idx) => {
+                      const delDriver =
+                        tr.deliveryDriverName ||
+                        liveBooking.deliveryDriverName ||
+                        "Awaiting driver dispatch";
+                      const colDriver =
+                        tr.collectionDriverName ||
+                        liveBooking.collectionDriverName ||
+                        tr.deliveryDriverName ||
+                        liveBooking.deliveryDriverName ||
+                        "Awaiting driver dispatch";
+                      return (
+                        <div key={tr.itemId} className="text-[11px] text-slate-800">
+                          <span className="font-bold text-slate-900">
+                            {tr.allocatedUnitCode
+                              ? `#${tr.allocatedUnitCode}`
+                              : `Trailer ${idx + 1}`}
+                            :
+                          </span>{" "}
+                          Del: {delDriver} · Col: {colDriver}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-xs text-slate-800">
+                      <strong>Delivery:</strong>{" "}
+                      {liveBooking.deliveryDriverName || "Awaiting driver dispatch"}
+                    </p>
+                    <p className="text-xs text-slate-800 mt-0.5">
+                      <strong>Collection:</strong>{" "}
+                      {liveBooking.collectionDriverName ||
+                        liveBooking.deliveryDriverName ||
+                        "Awaiting driver dispatch"}
+                    </p>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -348,39 +381,148 @@ export function BookingDetailModal({
                     <th className="py-2.5 px-4 font-semibold">
                       Allocated Physical Unit
                     </th>
+                    {liveBooking.trailers.length > 1 && (
+                      <th className="py-2.5 px-4 font-semibold">
+                        Drivers (Del / Col)
+                      </th>
+                    )}
                     <th className="py-2.5 px-4 font-semibold text-right">
                       Hire Total
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {booking.trailers.map((tr) => (
-                    <tr key={tr.itemId} className="hover:bg-slate-50">
-                      <td className="py-3 px-4 font-semibold text-slate-900">
-                        {tr.categoryName}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-[#12458D] border border-sky-200 font-medium">
-                          <ThermometerSnowflake className="w-3.5 h-3.5" />
-                          {tr.storageTemperature}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        {tr.allocatedUnitCode ? (
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded font-bold bg-slate-900 text-white">
-                            Unit #{tr.allocatedUnitCode}
+                  {liveBooking.trailers.map((tr) => {
+                    const claimedByOthers = liveBooking.trailers
+                      .filter(
+                        (other) =>
+                          other.itemId !== tr.itemId && other.allocatedUnitId
+                      )
+                      .map((other) => other.allocatedUnitId as string);
+                    const availableUnits = getAvailableUnitsForCategory(
+                      tr.categoryId,
+                      liveBooking.dropOffDate,
+                      liveBooking.pickUpDate,
+                      units,
+                      bookings,
+                      blockouts,
+                      liveBooking.id,
+                      claimedByOthers
+                    );
+                    const currentUnit = tr.allocatedUnitId
+                      ? units.find((u) => u.id === tr.allocatedUnitId)
+                      : undefined;
+                    const unitOptions =
+                      currentUnit &&
+                      !availableUnits.some((u) => u.id === currentUnit.id)
+                        ? [currentUnit, ...availableUnits]
+                        : availableUnits;
+                    const delDriver =
+                      tr.deliveryDriverName ||
+                      liveBooking.deliveryDriverName ||
+                      "Awaiting dispatch";
+                    const colDriver =
+                      tr.collectionDriverName ||
+                      liveBooking.collectionDriverName ||
+                      tr.deliveryDriverName ||
+                      liveBooking.deliveryDriverName ||
+                      "Awaiting dispatch";
+
+                    return (
+                      <tr key={tr.itemId} className="hover:bg-slate-50">
+                        <td className="py-3 px-4 font-semibold text-slate-900">
+                          {tr.categoryName}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-[#12458D] border border-sky-200 font-medium">
+                            <ThermometerSnowflake className="w-3.5 h-3.5" />
+                            {tr.storageTemperature}
                           </span>
-                        ) : (
-                          <span className="text-amber-700 font-medium">
-                            Unassigned
-                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          {isStaff ? (
+                            <select
+                              value={tr.allocatedUnitId || ""}
+                              onChange={async (e) => {
+                                const nextUnitId = e.target.value || null;
+                                const nextUnit = nextUnitId
+                                  ? units.find((u) => u.id === nextUnitId)
+                                  : null;
+                                const nextUnitCode = nextUnit
+                                  ? nextUnit.unitCode
+                                  : null;
+                                const prevLabel = tr.allocatedUnitCode
+                                  ? `#${tr.allocatedUnitCode}`
+                                  : "Unassigned";
+                                const nextLabel = nextUnitCode
+                                  ? `#${nextUnitCode}`
+                                  : "Unassigned";
+                                if (prevLabel === nextLabel) return;
+                                const updatedTrailers =
+                                  liveBooking.trailers.map((item) =>
+                                    item.itemId === tr.itemId
+                                      ? {
+                                          ...item,
+                                          allocatedUnitId: nextUnitId,
+                                          allocatedUnitCode: nextUnitCode,
+                                        }
+                                      : item
+                                  );
+                                await saveBooking(
+                                  {
+                                    ...liveBooking,
+                                    trailers: updatedTrailers,
+                                  },
+                                  `Reallocated ${tr.categoryName} from ${prevLabel} to ${nextLabel}`
+                                );
+                              }}
+                              aria-label={`Allocated unit for ${tr.categoryName}`}
+                              className="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-semibold text-slate-900"
+                            >
+                              <option value="">Unassigned</option>
+                              {tr.allocatedUnitId && !currentUnit && (
+                                <option value={tr.allocatedUnitId}>
+                                  Unit #{tr.allocatedUnitCode || tr.allocatedUnitId}
+                                </option>
+                              )}
+                              {unitOptions.map((u) => (
+                                <option key={u.id} value={u.id}>
+                                  Unit #{u.unitCode} ({u.name})
+                                </option>
+                              ))}
+                            </select>
+                          ) : tr.allocatedUnitCode ? (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded font-bold bg-slate-900 text-white">
+                              Unit #{tr.allocatedUnitCode}
+                            </span>
+                          ) : (
+                            <span className="text-amber-700 font-medium">
+                              Unassigned
+                            </span>
+                          )}
+                        </td>
+                        {liveBooking.trailers.length > 1 && (
+                          <td className="py-3 px-4 text-[11px] text-slate-700">
+                            <div>
+                              <span className="font-semibold text-slate-900">
+                                Del:
+                              </span>{" "}
+                              {delDriver}
+                            </div>
+                            <div>
+                              <span className="font-semibold text-slate-900">
+                                Col:
+                              </span>{" "}
+                              {colDriver}
+                            </div>
+                          </td>
                         )}
-                      </td>
-                      <td className="py-3 px-4 text-right font-semibold text-slate-900">
-                        £{tr.lineTotal.toFixed(2)}
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="py-3 px-4 text-right font-semibold text-slate-900">
+                          £{tr.lineTotal.toFixed(2)}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -418,6 +560,24 @@ export function BookingDetailModal({
                   <strong className="text-slate-900">
                     {booking.assistanceAvailable}
                   </strong>
+                </div>
+                <div className="bg-slate-50 p-2.5 rounded-lg col-span-2">
+                  <span className="text-slate-500 block">what3words</span>
+                  {w3wNormalized ? (
+                    <a
+                      href={`https://what3words.com/${w3wNormalized}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-red-600 hover:underline mt-0.5"
+                    >
+                      <span>///{w3wNormalized}</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  ) : (
+                    <strong className="text-slate-500 font-medium">
+                      Not provided
+                    </strong>
+                  )}
                 </div>
               </div>
               {booking.additionalComments && (

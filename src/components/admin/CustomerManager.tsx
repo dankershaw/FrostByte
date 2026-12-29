@@ -531,7 +531,7 @@ export function CustomerManager({
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">
                 {overviewStats.businessCount} business •{" "}
-                {overviewStats.privateCount} private
+                {overviewStats.privateCount} domestic
               </p>
             </div>
 
@@ -613,7 +613,7 @@ export function CustomerManager({
                     },
                     {
                       id: "private",
-                      label: `Private (${overviewStats.privateCount})`,
+                      label: `Domestic (${overviewStats.privateCount})`,
                     },
                   ] as const
                 ).map((f) => (
@@ -708,7 +708,7 @@ export function CustomerManager({
                                     : "bg-slate-100 text-slate-600"
                                 }`}
                               >
-                                {s.isBusiness ? "Business" : "Private"}
+                                {s.isBusiness ? "Business" : "Domestic"}
                               </span>
                             </div>
                             {s.isBusiness && (
@@ -786,17 +786,6 @@ export function CustomerManager({
                           </td>
                           <td className="py-3 px-4 text-right">
                             <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openEditCustomer(c);
-                                }}
-                                className="p-1.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600"
-                                title="Edit Customer"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1018,7 +1007,7 @@ export function CustomerManager({
                         Company / Legal Name
                       </p>
                       <p className="font-semibold text-slate-900">
-                        {selectedCustomer.companyName || "Private Individual"}
+                        {selectedCustomer.companyName || "Domestic Customer"}
                       </p>
                     </div>
                     <div>
@@ -1290,7 +1279,7 @@ export function CustomerManager({
                           <th className="py-2 px-4 font-bold">Status</th>
                           <th className="py-2 px-4 font-bold">Total</th>
                           <th className="py-2 px-4 font-bold text-right">
-                            Inspect
+                            View
                           </th>
                         </tr>
                       </thead>
@@ -1298,7 +1287,13 @@ export function CustomerManager({
                         {visibleBookings.map((bk) => (
                           <tr key={bk.id} className="hover:bg-slate-50">
                             <td className="py-2.5 px-4 font-mono font-bold text-[#12458D]">
-                              {bk.bookingReference}
+                              <button
+                                type="button"
+                                onClick={() => onSelectBooking(bk)}
+                                className="hover:underline text-left font-mono font-bold text-[#12458D]"
+                              >
+                                {bk.bookingReference}
+                              </button>
                             </td>
                             <td className="py-2.5 px-4">
                               <p className="font-semibold text-slate-900">
