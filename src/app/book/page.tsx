@@ -62,6 +62,7 @@ function BookingFormInner({ embed = false }: { embed?: boolean }) {
     siteQuestions,
     publicBookingSettings,
     quoteEnquiries,
+    vatRate,
     saveBooking,
     saveUserProfile,
     saveQuoteEnquiry,
@@ -273,6 +274,7 @@ function BookingFormInner({ embed = false }: { embed?: boolean }) {
       categories,
       0,
       premiumDates,
+      vatRate,
       addons
     );
   }, [
@@ -282,6 +284,7 @@ function BookingFormInner({ embed = false }: { embed?: boolean }) {
     pickUpDate,
     categories,
     premiumDates,
+    vatRate,
     addons,
   ]);
 
@@ -305,6 +308,7 @@ function BookingFormInner({ embed = false }: { embed?: boolean }) {
       categories,
       adminDiscountAmount,
       premiumDates,
+      vatRate,
       addons
     );
   }, [
@@ -315,6 +319,7 @@ function BookingFormInner({ embed = false }: { embed?: boolean }) {
     categories,
     adminDiscountAmount,
     premiumDates,
+    vatRate,
     addons,
   ]);
 

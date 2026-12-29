@@ -36,6 +36,7 @@ export interface UserProfile {
   driverNotes?: string;
   inviteToken?: string; // Magic/invite login token for admin-created customers
   inviteCreatedAt?: string;
+  photoURL?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -69,6 +70,7 @@ export interface TrailerCategory {
   depositAmount: number; // Fixed Non-Refundable Booking Deposit per unit (£, subject to 20% VAT)
   deliveryFee: number; // Flat delivery & collection fee (£)
   features: string[];
+  images?: UnitImage[];
 }
 
 export type TrailerUnitStatus = "Available" | "On Hire" | "Maintenance" | "Retired";
@@ -251,7 +253,8 @@ export interface Booking {
   priceOverrideNote?: string;
   addonsTotal: number;
   deliveryFeeTotal: number;
-  vatAmount: number; // 20% UK VAT
+  vatAmount: number; // Calculated from system-wide VAT rate
+  vatRate?: number; // System-wide VAT percentage applied
   totalPrice: number;
   depositAmount?: number;
   depositPaid?: boolean;
@@ -279,7 +282,7 @@ export interface Booking {
   customerChangeRequestNote?: string;
   adminInternalNotes?: string;
 
-  // 12. FridgeBridge Features: what3words, Payment Status, Premium Surcharges & Audit Trail
+  // 12. Additional Features: what3words, Payment Status, Premium Surcharges & Audit Trail
   deliveryWhat3Words?: string;
   paymentStatus?: PaymentStatus;
   premiumSurchargeTotal?: number;

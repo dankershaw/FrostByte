@@ -48,6 +48,8 @@ import {
   getInitialDemoBlockouts,
 } from "@/lib/seedData";
 
+import { DEFAULT_VAT_RATE } from "@/lib/availability";
+
 export interface FrostByteExportPayload {
   version: number;
   exportedAt: string;
@@ -85,6 +87,7 @@ interface FrostByteContextType {
   siteQuestions: SiteQuestion[];
   publicBookingSettings: PublicBookingSettings;
   quoteEnquiries: QuoteEnquiry[];
+  vatRate: number;
 
   // Auth & Quick Persona Switcher
   loginWithEmail: (email: string, pass: string) => Promise<void>;
@@ -121,6 +124,7 @@ interface FrostByteContextType {
   deleteQuoteEnquiry: (id: string) => Promise<void>;
   exportAllData: () => FrostByteExportPayload;
   importAllData: (payload: FrostByteExportPayload) => Promise<void>;
+  saveVatRate: (vatRate: number) => Promise<void>;
   reseedDefaultData: () => Promise<void>;
 }
 
@@ -140,7 +144,20 @@ const LS_KEYS = {
   SITE_QUESTIONS: "fb_site_questions_v1",
   PUBLIC_BOOKING_SETTINGS: "fb_public_booking_settings_v1",
   QUOTE_ENQUIRIES: "fb_quote_enquiries_v1",
+  SYSTEM_SETTINGS: "fb_system_settings_v1",
   PREVIEW_UID: "fb_preview_uid_v1",
+};
+
+const mergeWithDefaultCounties = (existing: CountyRule[]): { merged: CountyRule[]; missing: CountyRule[] } => {
+  const existingIds = new Set(existing.map((c) => c.id));
+  const existingNames = new Set(existing.map((c) => c.county.trim().toLowerCase()));
+  const missing = DEFAULT_COUNTIES.filter(
+    (def) => !existingIds.has(def.id) && !existingNames.has(def.county.trim().toLowerCase())
+  );
+  const merged = [...existing, ...missing].sort((a, b) =>
+    a.county.localeCompare(b.county)
+  );
+  return { merged, missing };
 };
 
 const normalizeCategory = (cat: Partial<TrailerCategory> & { id: string }): TrailerCategory => {
@@ -188,6 +205,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
   const [publicBookingSettings, setPublicBookingSettings] =
     useState<PublicBookingSettings>(DEFAULT_PUBLIC_BOOKING_SETTINGS);
   const [quoteEnquiries, setQuoteEnquiries] = useState<QuoteEnquiry[]>([]);
+  const [vatRate, setVatRate] = useState<number>(DEFAULT_VAT_RATE);
 
   // Load local storage cache first for instant zero-latency UI, or refresh demo dates to client Date.now()
   useEffect(() => {
@@ -220,7 +238,10 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         const pd = localStorage.getItem(LS_KEYS.PREMIUM_DATES);
         if (pd) setPremiumDates(JSON.parse(pd));
         const ct = localStorage.getItem(LS_KEYS.COUNTIES);
-        if (ct) setCounties(JSON.parse(ct));
+        if (ct) {
+          const { merged } = mergeWithDefaultCounties(JSON.parse(ct));
+          setCounties(merged);
+        }
         const ad = localStorage.getItem(LS_KEYS.ADDONS);
         if (ad) setAddons(JSON.parse(ad));
         const sq = localStorage.getItem(LS_KEYS.SITE_QUESTIONS);
@@ -229,6 +250,13 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         if (pbs) setPublicBookingSettings(JSON.parse(pbs));
         const qe = localStorage.getItem(LS_KEYS.QUOTE_ENQUIRIES);
         if (qe) setQuoteEnquiries(JSON.parse(qe));
+        const sys = localStorage.getItem(LS_KEYS.SYSTEM_SETTINGS);
+        if (sys) {
+          const parsedSys = JSON.parse(sys) as { vatRate?: number };
+          if (typeof parsedSys.vatRate === "number" && Number.isFinite(parsedSys.vatRate)) {
+            setVatRate(parsedSys.vatRate);
+          }
+        }
       } catch {
         // ignore local storage parse issue
       }
@@ -309,32 +337,87 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : "Firestore connection warning";
+      setFirestoreConnected(false);
       setFirestoreError(msg);
     }
   };
 
-  // Real-time Firestore Subscriptions
+  // Real-time Firestore Subscriptions & Live Connection Monitoring
   useEffect(() => {
     void Promise.resolve().then(() => seedFirestoreIfNeeded());
+
+    const handleSnapshotConnected = (fromCache?: boolean) => {
+      if (!fromCache) {
+        setFirestoreConnected(true);
+        setFirestoreError(null);
+      }
+    };
+
+    const handleSnapshotError = (err: Error) => {
+      setFirestoreConnected(false);
+      setFirestoreError(err.message);
+    };
+
+    const checkFirestoreConnection = async () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setFirestoreConnected(false);
+        setFirestoreError("Browser is offline");
+        return;
+      }
+      try {
+        await getDocs(collection(db, "trailerCategories"));
+        setFirestoreConnected(true);
+        setFirestoreError(null);
+      } catch (err: unknown) {
+        setFirestoreConnected(false);
+        setFirestoreError(
+          err instanceof Error ? err.message : "Firestore connection unavailable"
+        );
+      }
+    };
+
+    const handleOnline = () => {
+      void checkFirestoreConnection();
+    };
+    const handleOffline = () => {
+      setFirestoreConnected(false);
+      setFirestoreError("Browser is offline");
+    };
+    const handleFocus = () => {
+      void checkFirestoreConnection();
+    };
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setFirestoreConnected(false);
+      setFirestoreError("Browser is offline");
+    }
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("focus", handleFocus);
+    const intervalId = window.setInterval(() => {
+      void checkFirestoreConnection();
+    }, 30000);
 
     const unsubCats = onSnapshot(
       collection(db, "trailerCategories"),
       (snap) => {
+        handleSnapshotConnected(snap.metadata?.fromCache);
         if (!snap.empty) {
           const list = snap.docs.map((d) =>
             normalizeCategory(d.data() as Partial<TrailerCategory> & { id: string })
           );
           setCategories(list);
           localStorage.setItem(LS_KEYS.CATEGORIES, JSON.stringify(list));
-          setFirestoreConnected(true);
         }
       },
-      (err) => setFirestoreError(err.message)
+      handleSnapshotError
     );
 
     const unsubUnits = onSnapshot(
       collection(db, "trailerUnits"),
       (snap) => {
+        handleSnapshotConnected(snap.metadata?.fromCache);
         if (!snap.empty) {
           const list = snap.docs
             .map((d) => d.data() as TrailerUnit)
@@ -343,12 +426,13 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
           localStorage.setItem(LS_KEYS.UNITS, JSON.stringify(list));
         }
       },
-      () => {}
+      handleSnapshotError
     );
 
     const unsubBookings = onSnapshot(
       collection(db, "bookings"),
       (snap) => {
+        handleSnapshotConnected(snap.metadata?.fromCache);
         if (!snap.empty) {
           const list = snap.docs
             .map((d) => d.data() as Booking)
@@ -357,36 +441,39 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
           localStorage.setItem(LS_KEYS.BOOKINGS, JSON.stringify(list));
         }
       },
-      () => {}
+      handleSnapshotError
     );
 
     const unsubBlockouts = onSnapshot(
       collection(db, "blockouts"),
       (snap) => {
+        handleSnapshotConnected(snap.metadata?.fromCache);
         if (!snap.empty) {
           const list = snap.docs.map((d) => d.data() as TrailerBlockout);
           setBlockouts(list);
           localStorage.setItem(LS_KEYS.BLOCKOUTS, JSON.stringify(list));
         }
       },
-      () => {}
+      handleSnapshotError
     );
 
     const unsubUsers = onSnapshot(
       collection(db, "users"),
       (snap) => {
+        handleSnapshotConnected(snap.metadata?.fromCache);
         if (!snap.empty) {
           const list = snap.docs.map((d) => d.data() as UserProfile);
           setUsers(list);
           localStorage.setItem(LS_KEYS.USERS, JSON.stringify(list));
         }
       },
-      () => {}
+      handleSnapshotError
     );
 
     const unsubPremiumDates = onSnapshot(
       collection(db, "premiumDates"),
       (snap) => {
+        handleSnapshotConnected(snap.metadata?.fromCache);
         if (!snap.empty) {
           const list = snap.docs
             .map((d) => d.data() as PremiumDate)
@@ -395,18 +482,25 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
           localStorage.setItem(LS_KEYS.PREMIUM_DATES, JSON.stringify(list));
         }
       },
-      () => {}
+      handleSnapshotError
     );
 
     const unsubCounties = onSnapshot(
       collection(db, "counties"),
       (snap) => {
+        handleSnapshotConnected(snap.metadata?.fromCache);
         if (!snap.empty) {
-          const list = snap.docs
-            .map((d) => d.data() as CountyRule)
-            .sort((a, b) => a.county.localeCompare(b.county));
-          setCounties(list);
-          localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(list));
+          const existing = snap.docs.map((d) => d.data() as CountyRule);
+          const { merged, missing } = mergeWithDefaultCounties(existing);
+          setCounties(merged);
+          localStorage.setItem(LS_KEYS.COUNTIES, JSON.stringify(merged));
+          if (missing.length > 0) {
+            const batch = writeBatch(db);
+            missing.forEach((ct) => {
+              batch.set(doc(db, "counties", ct.id), stripUndefined(ct));
+            });
+            batch.commit().catch(() => {});
+          }
         }
       },
       () => {}
@@ -467,7 +561,28 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       () => {}
     );
 
+    const unsubSettings = onSnapshot(
+      doc(db, "settings", "global"),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as { vatRate?: number };
+          if (typeof data.vatRate === "number" && Number.isFinite(data.vatRate)) {
+            setVatRate(data.vatRate);
+            localStorage.setItem(
+              LS_KEYS.SYSTEM_SETTINGS,
+              JSON.stringify({ vatRate: data.vatRate })
+            );
+          }
+        }
+      },
+      handleSnapshotError
+    );
+
     return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("focus", handleFocus);
+      window.clearInterval(intervalId);
       unsubCats();
       unsubUnits();
       unsubBookings();
@@ -479,6 +594,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       unsubSiteQuestions();
       unsubPublicBookingSettings();
       unsubQuoteEnquiries();
+      unsubSettings();
     };
   }, []);
 
@@ -502,6 +618,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         const isDriver = existing?.isDriver ?? role === "driver";
 
         const displayParts = (fbUser.displayName || "").split(" ");
+        const photoURL = fbUser.photoURL || existing?.photoURL;
         const resolvedProfile: UserProfile = existing
           ? {
               ...existing,
@@ -509,6 +626,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
               role,
               isAdmin,
               isDriver,
+              ...(photoURL ? { photoURL } : {}),
             }
           : {
               uid: fbUser.uid,
@@ -519,6 +637,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
               role,
               isAdmin,
               isDriver,
+              ...(photoURL ? { photoURL } : {}),
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
             };
@@ -527,7 +646,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         try {
           await setDoc(
             doc(db, "users", resolvedProfile.uid),
-            resolvedProfile,
+            stripUndefined(resolvedProfile),
             { merge: true }
           );
         } catch {
@@ -863,6 +982,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
       ? "admin"
       : existing?.role || "customer";
     const parts = (cred.user.displayName || "").split(" ");
+    const photoURL = cred.user.photoURL || existing?.photoURL;
     const profile: UserProfile = {
       ...existing,
       uid: cred.user.uid,
@@ -875,6 +995,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         ? true
         : existing?.isAdmin ?? role === "admin",
       isDriver: existing?.isDriver ?? role === "driver",
+      ...(photoURL ? { photoURL } : {}),
       createdAt: existing?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -1192,6 +1313,29 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const saveVatRate = async (nextVatRate: number) => {
+    const clamped = Math.max(
+      0,
+      Math.min(100, Number.isFinite(Number(nextVatRate)) ? Number(nextVatRate) : DEFAULT_VAT_RATE)
+    );
+    const rounded = Number(clamped.toFixed(2));
+    setVatRate(rounded);
+    localStorage.setItem(
+      LS_KEYS.SYSTEM_SETTINGS,
+      JSON.stringify({ vatRate: rounded })
+    );
+    try {
+      await setDoc(
+        doc(db, "settings", "global"),
+        { vatRate: rounded, updatedAt: new Date().toISOString() },
+        { merge: true }
+      );
+      setFirestoreConnected(true);
+    } catch (err) {
+      console.warn("Firestore saveVatRate fallback:", err);
+    }
+  };
+
   const reseedDefaultData = async () => {
     const demoBookings = getInitialDemoBookings();
     const demoBlockouts = getInitialDemoBlockouts();
@@ -1294,6 +1438,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         siteQuestions,
         publicBookingSettings,
         quoteEnquiries,
+        vatRate,
         loginWithEmail,
         registerCustomerWithEmail,
         loginWithGoogle,
@@ -1322,6 +1467,7 @@ export function FrostByteProvider({ children }: { children: React.ReactNode }) {
         deleteQuoteEnquiry,
         exportAllData,
         importAllData,
+        saveVatRate,
         reseedDefaultData,
       }}
     >

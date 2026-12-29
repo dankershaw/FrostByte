@@ -12,6 +12,8 @@ import {
 import {
   calculateBookingPricing,
   getAvailableUnitsForCategory,
+  isValidWhat3Words,
+  normalizeWhat3Words,
 } from "@/lib/availability";
 import {
   X,
@@ -55,6 +57,7 @@ export function AdminPhoneBookingModal({
     users,
     addons,
     premiumDates,
+    vatRate,
     saveBooking,
     saveUserProfile,
     switchPreviewUser,
@@ -79,6 +82,7 @@ export function AdminPhoneBookingModal({
   const [pickUpDate, setPickUpDate] = useState("2026-12-06");
   const [eventName, setEventName] = useState("");
   const [eventDate, setEventDate] = useState("2026-12-04");
+  const [deliveryWhat3Words, setDeliveryWhat3Words] = useState("");
 
   React.useEffect(() => {
     queueMicrotask(() => {
@@ -192,6 +196,7 @@ export function AdminPhoneBookingModal({
         categories,
         Number(adminDiscount) || 0,
         premiumDates,
+        vatRate,
         addons
       ),
     [
@@ -202,6 +207,7 @@ export function AdminPhoneBookingModal({
       categories,
       adminDiscount,
       premiumDates,
+      vatRate,
       addons,
     ]
   );
@@ -219,6 +225,7 @@ export function AdminPhoneBookingModal({
     setNewPhone("");
     setNewCompany("");
     setEventName("");
+    setDeliveryWhat3Words("");
     setAdminDiscount("0");
     setPriceOverrideNote("");
     setAdminInternalNotes("");
@@ -260,8 +267,18 @@ export function AdminPhoneBookingModal({
       )
     : Boolean(selectedCustomerObj);
 
+  const trimmedW3w = deliveryWhat3Words.trim();
+  const isW3wInvalid = Boolean(trimmedW3w) && !isValidWhat3Words(trimmedW3w);
+  const normalizedW3w = trimmedW3w ? normalizeWhat3Words(trimmedW3w) : null;
+
   const handleGenerateBooking = async () => {
     setErrorMsg(null);
+    if (isW3wInvalid) {
+      setErrorMsg(
+        "Please enter a valid 3-word what3words address (e.g. ///filled.count.soap) or leave it blank."
+      );
+      return;
+    }
     if (!allTrailersAvailable) {
       setErrorMsg(
         "One or more selected trailer categories have no available units for these dates."
@@ -384,6 +401,7 @@ export function AdminPhoneBookingModal({
         priceOverrideNote: priceOverrideNote.trim() || undefined,
         addonsTotal: pricing.addonsTotal,
         deliveryFeeTotal: pricing.deliveryFeeTotal,
+        vatRate: pricing.vatRate,
         vatAmount: pricing.vatAmount,
         totalPrice: pricing.totalPrice,
         depositAmount: pricing.depositAmount,
@@ -395,6 +413,7 @@ export function AdminPhoneBookingModal({
         deliveryDriverName: null,
         collectionDriverId: null,
         collectionDriverName: null,
+        deliveryWhat3Words: normalizedW3w || undefined,
         adminInternalNotes:
           adminInternalNotes.trim() ||
           "Created by admin via phone booking desk.",
@@ -651,7 +670,7 @@ export function AdminPhoneBookingModal({
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Drop-Off Date *
+                    Drop Off Date *
                   </label>
                   <input
                     type="date"
@@ -662,7 +681,7 @@ export function AdminPhoneBookingModal({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Pick-Up Date *
+                    Collection Date *
                   </label>
                   <input
                     type="date"
@@ -694,6 +713,42 @@ export function AdminPhoneBookingModal({
                     placeholder="e.g. Summer Wedding"
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
                   />
+                </div>
+                <div className="sm:col-span-4 pt-1 border-t border-slate-200/80">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Delivery Site what3words (Optional)
+                    </label>
+                    <a
+                      href={
+                        normalizedW3w
+                          ? `https://what3words.com/${normalizedW3w}`
+                          : "https://what3words.com/"
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#12458D] hover:underline"
+                    >
+                      Find on map
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                  <input
+                    type="text"
+                    value={deliveryWhat3Words}
+                    onChange={(e) => setDeliveryWhat3Words(e.target.value)}
+                    placeholder="e.g. ///filled.count.soap"
+                    className={`w-full rounded-xl border bg-white px-3 py-2 text-sm text-slate-900 ${
+                      isW3wInvalid
+                        ? "border-red-400 focus:outline-none focus:border-red-500"
+                        : "border-slate-300"
+                    }`}
+                  />
+                  {isW3wInvalid && (
+                    <p className="text-[11px] text-red-600 font-medium mt-1">
+                      Enter a valid 3-word address (e.g. ///filled.count.soap).
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1026,7 +1081,7 @@ export function AdminPhoneBookingModal({
                     <span>£{pricing.deliveryFeeTotal.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-sky-100">UK VAT (20%)</span>
+                    <span className="text-sky-100">UK VAT ({vatRate}%)</span>
                     <span>£{pricing.vatAmount.toFixed(2)}</span>
                   </div>
                 </div>
@@ -1226,7 +1281,7 @@ export function AdminPhoneBookingModal({
             {step === 2 && (
               <button
                 type="button"
-                disabled={!allTrailersAvailable}
+                disabled={!allTrailersAvailable || isW3wInvalid}
                 onClick={() => setStep(3)}
                 className="px-5 py-2 rounded-xl bg-[#12458D] hover:bg-[#0e3670] disabled:opacity-40 text-white text-xs font-bold transition"
               >

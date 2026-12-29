@@ -7,7 +7,7 @@ import { useFrostByte } from "@/context/FrostByteContext";
 import { BookingAddon, SiteQuestion } from "@/types";
 import { hasAdminAccess, isStaffUser } from "@/lib/roles";
 import { AdminStaffManager } from "@/components/admin/AdminStaffManager";
-import { FridgeBridgeSettingsManager } from "@/components/admin/FridgeBridgeSettingsManager";
+import { FrostByteSettingsManager } from "@/components/admin/FrostByteSettingsManager";
 import {
   ArrowDown,
   ArrowLeft,
@@ -1120,17 +1120,15 @@ function ApplicationSettingsContent() {
             )}
 
             {activeSection === "surcharges" && (
-              <FridgeBridgeSettingsManager section="surcharges" />
+              <FrostByteSettingsManager section="surcharges" />
             )}
 
             {activeSection === "coverage" && (
-              <FridgeBridgeSettingsManager section="coverage" />
+              <FrostByteSettingsManager section="coverage" />
             )}
 
             {activeSection === "system" && (
               <div className="space-y-6">
-                <FridgeBridgeSettingsManager section="data" />
-
                 <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1">
                     <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">

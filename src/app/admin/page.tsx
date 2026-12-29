@@ -21,6 +21,9 @@ import {
   compressImageToDataUrl,
   datesOverlap,
   calculateCategoryNightsPricing,
+  getAvailableUnitsForCategory,
+  calculateVatForNet,
+  getBookingTotalsWithVat,
 } from "@/lib/availability";
 import {
   hasAdminAccess,
@@ -30,6 +33,12 @@ import {
 import { BookingDetailModal } from "@/components/BookingDetailModal";
 import { CustomerManager } from "@/components/admin/CustomerManager";
 import { AdminPhoneBookingModal } from "@/components/AdminPhoneBookingModal";
+import { LivePricingSimulatorModal } from "@/components/LivePricingSimulatorModal";
+import {
+  ApplicationSettingsPanel,
+  resolveSettingsSection,
+  SettingsSection,
+} from "@/components/admin/ApplicationSettingsPanel";
 import {
   LayoutDashboard,
   Calendar,
@@ -43,7 +52,6 @@ import {
   Eye,
   ChevronLeft,
   ChevronRight,
-  RotateCcw,
   CalendarPlus,
   Search,
   Lock,
@@ -54,6 +62,7 @@ import {
   LogOut,
   FileSignature,
   AlertCircle,
+  AlertTriangle,
   Filter,
   ShieldAlert,
   PhoneCall,
@@ -64,6 +73,10 @@ import {
   Check,
   Tag,
   Save,
+  Calculator,
+  Truck,
+  Archive,
+  ArchiveRestore,
 } from "lucide-react";
 
 type AdminTab =
@@ -72,7 +85,8 @@ type AdminTab =
   | "calendar"
   | "fleet"
   | "customers"
-  | "categories";
+  | "categories"
+  | "settings";
 
 const ALL_STATUSES: BookingStatus[] = [
   "Awaiting Deposit & Info",
@@ -379,11 +393,11 @@ export default function AdminDashboardPage() {
     users,
     premiumDates,
     quoteEnquiries,
+    vatRate,
     saveBooking,
     deleteBooking,
     saveCategory,
     saveUnit,
-    deleteUnit,
     saveBlockout,
     deleteBlockout,
     saveUserProfile,
@@ -404,19 +418,27 @@ export default function AdminDashboardPage() {
       tabParam === "bookings" ||
       tabParam === "quotes" ||
       tabParam === "customers" ||
-      tabParam === "categories"
+      tabParam === "categories" ||
+      tabParam === "settings"
     ) {
       return tabParam;
     }
     if (tabParam === "users") return "customers";
     return "bookings";
   });
+  const [settingsSection, setSettingsSection] =
+    useState<SettingsSection>("users");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [quoteStatusFilter, setQuoteStatusFilter] = useState<string>("ALL");
+  const [quickFilter, setQuickFilter] = useState<
+    "NONE" | "COLLECTION_DUE" | "OVERDUE" | "NEEDS_UNIT"
+  >("NONE");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedBookingForModal, setSelectedBookingForModal] =
     useState<Booking | null>(null);
   const [showPhoneBookingModal, setShowPhoneBookingModal] = useState(false);
+  const [showPricingSimulatorModal, setShowPricingSimulatorModal] =
+    useState(false);
 
   // Pricing Breakdown Simulator state (Categories & Pricing tab)
   const [previewCategoryId, setPreviewCategoryId] = useState<string>(
@@ -440,22 +462,26 @@ export default function AdminDashboardPage() {
   );
 
   React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    const sectionParam = params.get("section");
     queueMicrotask(() => {
       const now = Date.now();
       setTodayIso(new Date(now).toISOString().split("T")[0]);
       setTimelineStart(new Date(now - 2 * 86400000).toISOString().split("T")[0]);
       setBlockStart(new Date(now).toISOString().split("T")[0]);
       setBlockEnd(new Date(now + 2 * 86400000).toISOString().split("T")[0]);
+      if (tabParam === "settings") {
+        setSettingsSection(resolveSettingsSection(sectionParam));
+      } else if (tabParam === "admins") {
+        setActiveTab("settings");
+        setSettingsSection("users");
+      } else if (tabParam === "coverage") {
+        setActiveTab("settings");
+        setSettingsSection("coverage");
+      }
     });
-    const tabParam = new URLSearchParams(window.location.search).get("tab");
-    if (tabParam === "admins") {
-      router.replace("/settings?section=users");
-    } else if (tabParam === "coverage") {
-      router.replace("/settings?section=coverage");
-    } else if (tabParam === "settings") {
-      router.replace("/settings");
-    }
-  }, [router]);
+  }, []);
 
   // New Physical Unit Modal State
   const [showAddUnitModal, setShowAddUnitModal] = useState(false);
@@ -488,7 +514,7 @@ export default function AdminDashboardPage() {
   const [newAttrLabel, setNewAttrLabel] = useState("");
   const [newAttrValue, setNewAttrValue] = useState("");
   const [newUnitImages, setNewUnitImages] = useState<UnitImage[]>([]);
-  const [unitToDelete, setUnitToDelete] = useState<TrailerUnit | null>(null);
+  const [unitToRetire, setUnitToRetire] = useState<TrailerUnit | null>(null);
 
   const drivers = useMemo(
     () => users.filter((u) => hasDriverAccess(u)),
@@ -515,15 +541,90 @@ export default function AdminDashboardPage() {
     const availableFleet = units.filter((u) => u.status === "Available").length;
     const totalRevenue = bookings
       .filter((b) => b.status !== "Cancelled")
-      .reduce((acc, b) => acc + b.totalPrice, 0);
+      .reduce((acc, b) => acc + getBookingTotalsWithVat(b, vatRate).totalPrice, 0);
 
     return { pending, activeHires, availableFleet, totalRevenue };
-  }, [bookings, units]);
+  }, [bookings, units, vatRate]);
+
+  const getCollectionUrgency = (bk: Booking) => {
+    if (
+      bk.status === "Completed" ||
+      bk.status === "Cancelled" ||
+      bk.collectionProof ||
+      !bk.pickUpDate
+    ) {
+      return { isOverdue: false, isDueSoon: false, diffDays: null as number | null };
+    }
+    const pickUpMs = new Date(bk.pickUpDate + "T00:00:00").getTime();
+    const todayMs = new Date(todayIso + "T00:00:00").getTime();
+    const diffDays = Math.round((pickUpMs - todayMs) / 86400000);
+    return {
+      isOverdue: diffDays < 0,
+      isDueSoon: diffDays >= 0 && diffDays <= 2,
+      diffDays,
+    };
+  };
+
+  const alertBuckets = useMemo(() => {
+    const overdue: Booking[] = [];
+    const collectionDue: Booking[] = [];
+    const needsUnit: Booking[] = [];
+
+    for (const bk of bookings) {
+      if (bk.status === "Completed" || bk.status === "Cancelled") continue;
+      if (bk.trailers.some((t) => !t.allocatedUnitId)) {
+        needsUnit.push(bk);
+      }
+      if (!bk.collectionProof && bk.pickUpDate) {
+        const pickUpMs = new Date(bk.pickUpDate + "T00:00:00").getTime();
+        const todayMs = new Date(todayIso + "T00:00:00").getTime();
+        const diffDays = Math.round((pickUpMs - todayMs) / 86400000);
+        if (diffDays < 0) {
+          overdue.push(bk);
+        } else if (diffDays >= 0 && diffDays <= 2) {
+          collectionDue.push(bk);
+        }
+      }
+    }
+    return { overdue, collectionDue, needsUnit };
+  }, [bookings, todayIso]);
 
   // Filtered bookings list
   const filteredBookings = useMemo(() => {
     return bookings.filter((b) => {
       if (statusFilter !== "ALL" && b.status !== statusFilter) return false;
+      if (quickFilter === "OVERDUE") {
+        if (
+          b.status === "Completed" ||
+          b.status === "Cancelled" ||
+          b.collectionProof ||
+          !b.pickUpDate ||
+          b.pickUpDate >= todayIso
+        ) {
+          return false;
+        }
+      } else if (quickFilter === "COLLECTION_DUE") {
+        if (
+          b.status === "Completed" ||
+          b.status === "Cancelled" ||
+          b.collectionProof ||
+          !b.pickUpDate
+        ) {
+          return false;
+        }
+        const pickUpMs = new Date(b.pickUpDate + "T00:00:00").getTime();
+        const todayMs = new Date(todayIso + "T00:00:00").getTime();
+        const diffDays = Math.round((pickUpMs - todayMs) / 86400000);
+        if (diffDays < 0 || diffDays > 2) return false;
+      } else if (quickFilter === "NEEDS_UNIT") {
+        if (
+          b.status === "Completed" ||
+          b.status === "Cancelled" ||
+          !b.trailers.some((t) => !t.allocatedUnitId)
+        ) {
+          return false;
+        }
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchRef = b.bookingReference.toLowerCase().includes(q);
@@ -539,7 +640,7 @@ export default function AdminDashboardPage() {
       }
       return true;
     });
-  }, [bookings, statusFilter, searchQuery]);
+  }, [bookings, statusFilter, quickFilter, todayIso, searchQuery]);
 
   // Quick Approve Booking
   const handleApproveBooking = async (bk: Booking) => {
@@ -568,22 +669,38 @@ export default function AdminDashboardPage() {
   };
 
   // Update Driver Assignment (Delivery Driver defaults Collection Driver as well if Collection Driver wasn't set)
-  const handleAssignDeliveryDriver = async (bk: Booking, driverId: string) => {
+  const handleAssignDeliveryDriver = async (
+    bk: Booking,
+    driverId: string,
+    itemId?: string
+  ) => {
     const drv = drivers.find((d) => d.uid === driverId);
     const driverName = drv ? `${drv.firstName} ${drv.lastName}` : null;
-    const alsoCollectionId = bk.collectionDriverId || driverId || null;
-    const alsoCollectionDrv = drivers.find((d) => d.uid === alsoCollectionId);
-    const alsoCollectionName = alsoCollectionDrv
-      ? `${alsoCollectionDrv.firstName} ${alsoCollectionDrv.lastName}`
-      : null;
 
-    const updatedTrailers = bk.trailers.map((t) => ({
-      ...t,
-      deliveryDriverId: driverId || null,
-      deliveryDriverName: driverName,
-      collectionDriverId: t.collectionDriverId || alsoCollectionId,
-      collectionDriverName: t.collectionDriverName || alsoCollectionName,
-    }));
+    const updatedTrailers = bk.trailers.map((t) => {
+      if (itemId && t.itemId !== itemId) return t;
+      const fallbackColId =
+        t.collectionDriverId ||
+        (!itemId ? bk.collectionDriverId : undefined) ||
+        driverId ||
+        null;
+      const fallbackColDrv = drivers.find((d) => d.uid === fallbackColId);
+      const fallbackColName = fallbackColDrv
+        ? `${fallbackColDrv.firstName} ${fallbackColDrv.lastName}`
+        : null;
+      return {
+        ...t,
+        deliveryDriverId: driverId || null,
+        deliveryDriverName: driverName,
+        collectionDriverId: t.collectionDriverId || fallbackColId,
+        collectionDriverName: t.collectionDriverName || fallbackColName,
+      };
+    });
+
+    const firstDel =
+      updatedTrailers.find((t) => t.deliveryDriverId) || updatedTrailers[0];
+    const firstCol =
+      updatedTrailers.find((t) => t.collectionDriverId) || updatedTrailers[0];
 
     const nextStatus: BookingStatus =
       driverId &&
@@ -593,10 +710,18 @@ export default function AdminDashboardPage() {
 
     await saveBooking({
       ...bk,
-      deliveryDriverId: driverId || null,
-      deliveryDriverName: driverName,
-      collectionDriverId: alsoCollectionId,
-      collectionDriverName: alsoCollectionName,
+      deliveryDriverId: itemId
+        ? firstDel?.deliveryDriverId ?? null
+        : driverId || null,
+      deliveryDriverName: itemId
+        ? firstDel?.deliveryDriverName ?? null
+        : driverName,
+      collectionDriverId: itemId
+        ? firstCol?.collectionDriverId ?? null
+        : firstCol?.collectionDriverId ?? bk.collectionDriverId ?? driverId ?? null,
+      collectionDriverName: itemId
+        ? firstCol?.collectionDriverName ?? null
+        : firstCol?.collectionDriverName ?? bk.collectionDriverName ?? driverName,
       trailers: updatedTrailers,
       status: nextStatus,
     });
@@ -604,19 +729,30 @@ export default function AdminDashboardPage() {
 
   const handleAssignCollectionDriver = async (
     bk: Booking,
-    driverId: string
+    driverId: string,
+    itemId?: string
   ) => {
     const drv = drivers.find((d) => d.uid === driverId);
     const driverName = drv ? `${drv.firstName} ${drv.lastName}` : null;
-    const updatedTrailers = bk.trailers.map((t) => ({
-      ...t,
-      collectionDriverId: driverId || null,
-      collectionDriverName: driverName,
-    }));
+    const updatedTrailers = bk.trailers.map((t) =>
+      !itemId || t.itemId === itemId
+        ? {
+            ...t,
+            collectionDriverId: driverId || null,
+            collectionDriverName: driverName,
+          }
+        : t
+    );
+    const firstCol =
+      updatedTrailers.find((t) => t.collectionDriverId) || updatedTrailers[0];
     await saveBooking({
       ...bk,
-      collectionDriverId: driverId || null,
-      collectionDriverName: driverName,
+      collectionDriverId: itemId
+        ? firstCol?.collectionDriverId ?? null
+        : driverId || null,
+      collectionDriverName: itemId
+        ? firstCol?.collectionDriverName ?? null
+        : driverName,
       trailers: updatedTrailers,
     });
   };
@@ -777,11 +913,19 @@ export default function AdminDashboardPage() {
           <div className="px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 text-[11px] flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-slate-400">
               <Database className="w-3.5 h-3.5 text-sky-400" />
-              frostbyte-prod
+              Database Connection
             </span>
-            <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              {firestoreConnected ? "Live" : "Sync"}
+            <span
+              className={`inline-flex items-center gap-1 font-semibold ${
+                firestoreConnected ? "text-emerald-400" : "text-amber-400"
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  firestoreConnected ? "bg-emerald-400" : "bg-amber-400"
+                }`}
+              />
+              {firestoreConnected ? "Online" : "Offline"}
             </span>
           </div>
 
@@ -911,17 +1055,21 @@ export default function AdminDashboardPage() {
             <p className="px-2.5 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
               System &amp; Configuration
             </p>
-            <Link
+            <button
               id="admin-nav-settings"
-              href="/settings"
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-900 hover:text-white transition"
+              type="button"
+              onClick={() => setActiveTab("settings")}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                activeTab === "settings"
+                  ? "bg-sky-500/15 text-sky-400 border border-sky-500/30"
+                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
+              }`}
             >
               <span className="flex items-center gap-2.5">
                 <Settings className="w-4 h-4" />
                 Application Settings
               </span>
-              <ExternalLink className="w-3 h-3 text-slate-500" />
-            </Link>
+            </button>
 
             <p className="px-2.5 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
               Quick Actions
@@ -936,42 +1084,69 @@ export default function AdminDashboardPage() {
             </button>
             <button
               type="button"
+              onClick={() => setShowPricingSimulatorModal(true)}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-indigo-300 hover:bg-slate-900 transition"
+            >
+              <Calculator className="w-4 h-4" />
+              Live Pricing Simulator
+            </button>
+            <button
+              type="button"
               onClick={() => setShowBlockoutModal(true)}
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-amber-300 hover:bg-slate-900 transition"
             >
               <Lock className="w-4 h-4" />
-              Block-Book Trailer Dates
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAddUnitModal(true)}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-900 transition"
-            >
-              <Plus className="w-4 h-4" />
-              Add Physical Trailer Unit
+              Block Book Trailer Dates
             </button>
           </div>
         </div>
 
         {/* Bottom Public Site Link & Admin Profile */}
         <div className="p-3 border-t border-slate-800 space-y-2 bg-slate-900/50">
-          <Link
-            href="/book"
-            className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition"
-          >
-            Public Booking Page
-            <ExternalLink className="w-3 h-3" />
-          </Link>
+          <div className="flex items-center gap-1.5">
+            <Link
+              href="/book"
+              className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold transition truncate"
+            >
+              Public Booking Page
+              <ExternalLink className="w-3 h-3 shrink-0" />
+            </Link>
+            {hasDriverAccess(currentUser) && (
+              <Link
+                href="/driver"
+                className="flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-semibold transition shrink-0"
+              >
+                <Truck className="w-3 h-3" />
+                Driver Panel
+              </Link>
+            )}
+          </div>
 
-          <div className="pt-2 border-t border-slate-800 flex items-center justify-between px-1">
-            <div className="truncate">
-              <p className="text-xs font-bold text-white truncate">
-                {currentUser?.firstName || "Dan"}{" "}
-                {currentUser?.lastName || "Kershaw"}
-              </p>
-              <p className="text-[10px] text-slate-400 truncate">
-                {currentUser?.email || "dankershaw4@gmail.com"}
-              </p>
+          <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {(currentUser as { photoURL?: string } | null)?.photoURL ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={(currentUser as { photoURL?: string }).photoURL}
+                  alt={`${currentUser?.firstName || "User"} avatar`}
+                  referrerPolicy="no-referrer"
+                  className="w-8 h-8 rounded-full object-cover border border-slate-700 shrink-0"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-sky-500/20 border border-sky-500/40 text-sky-300 flex items-center justify-center text-xs font-bold shrink-0">
+                  {(currentUser?.firstName?.[0] || "D").toUpperCase()}
+                  {(currentUser?.lastName?.[0] || "K").toUpperCase()}
+                </div>
+              )}
+              <div className="truncate">
+                <p className="text-xs font-bold text-white truncate">
+                  {currentUser?.firstName || "Dan"}{" "}
+                  {currentUser?.lastName || "Kershaw"}
+                </p>
+                <p className="text-[10px] text-slate-400 truncate">
+                  {currentUser?.email || "dankershaw4@gmail.com"}
+                </p>
+              </div>
             </div>
             <button
               type="button"
@@ -980,7 +1155,7 @@ export default function AdminDashboardPage() {
                 router.push("/login");
               }}
               title="Sign Out"
-              className="p-1.5 rounded hover:bg-slate-800 text-slate-400 hover:text-red-400 transition"
+              className="p-1.5 rounded hover:bg-slate-800 text-slate-400 hover:text-red-400 transition shrink-0"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -1004,6 +1179,8 @@ export default function AdminDashboardPage() {
                 "CoolHire Trailer Categories & Tiered Pricing"}
               {activeTab === "customers" &&
                 "Customer Management & Account Dossiers"}
+              {activeTab === "settings" &&
+                "Application Settings & Global Configuration"}
             </h1>
 
             {/* Compact Inline KPI Pills */}
@@ -1035,6 +1212,14 @@ export default function AdminDashboardPage() {
               <PhoneCall className="w-3.5 h-3.5" />
               New Phone Booking
             </button>
+            <button
+              type="button"
+              onClick={() => setShowPricingSimulatorModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold transition"
+            >
+              <Calculator className="w-3.5 h-3.5" />
+              Live Pricing Simulator
+            </button>
             <Link
               href="/book"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#12458D] hover:bg-[#0e3670] text-white text-xs font-bold transition"
@@ -1050,15 +1235,6 @@ export default function AdminDashboardPage() {
               <Lock className="w-3.5 h-3.5 text-amber-600" />
               Block Dates
             </button>
-            <button
-              type="button"
-              onClick={() => reseedDefaultData()}
-              title="Reset / Re-sync Default Seed Data to Firestore"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs font-medium transition"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Sync DB
-            </button>
           </div>
         </header>
 
@@ -1066,399 +1242,698 @@ export default function AdminDashboardPage() {
         <div className="p-6 flex-1 overflow-y-auto space-y-4">
           {/* VIEW 1: HIGH-DENSITY BOOKINGS & DISPATCH DATA GRID */}
           {activeTab === "bookings" && (
-            <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
-              {/* Table Filter Toolbar */}
-              <div className="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                <div className="relative w-80">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Filter ref, customer, postcode, event..."
-                    className="w-full rounded border border-slate-300 bg-white pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:border-[#12458D] focus:outline-none"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1">
-                  <Filter className="w-3.5 h-3.5 text-slate-400 mr-1" />
-                  <button
-                    type="button"
-                    onClick={() => setStatusFilter("ALL")}
-                    className={`px-2.5 py-1 rounded text-[11px] font-bold transition ${
-                      statusFilter === "ALL"
-                        ? "bg-slate-900 text-white"
-                        : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    All ({bookings.length})
-                  </button>
-                  {ALL_STATUSES.map((st) => {
-                    const count = bookings.filter(
-                      (b) => b.status === st
-                    ).length;
-                    if (count === 0 && st !== "Pending Approval") return null;
-                    return (
+            <div className="space-y-3">
+              {/* Admin Alert Banner for Overdue Collections, Due Collections, and Unallocated Units */}
+              {(alertBuckets.overdue.length > 0 ||
+                alertBuckets.collectionDue.length > 0 ||
+                alertBuckets.needsUnit.length > 0) && (
+                <div
+                  className={`rounded-lg border p-3.5 shadow-2xs space-y-2.5 ${
+                    alertBuckets.overdue.length > 0
+                      ? "bg-red-50/90 border-red-300"
+                      : "bg-amber-50/90 border-amber-300"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle
+                        className={`w-4 h-4 shrink-0 ${
+                          alertBuckets.overdue.length > 0
+                            ? "text-red-600"
+                            : "text-amber-600"
+                        }`}
+                      />
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
+                        Dispatch &amp; Collection Alerts
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
-                        key={st}
                         type="button"
-                        onClick={() => setStatusFilter(st)}
-                        className={`px-2.5 py-1 rounded text-[11px] font-bold transition ${
-                          statusFilter === st
-                            ? "bg-[#12458D] text-white"
-                            : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                        onClick={() =>
+                          setQuickFilter((prev) =>
+                            prev === "OVERDUE" ? "NONE" : "OVERDUE"
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                          quickFilter === "OVERDUE"
+                            ? "bg-red-600 text-white border-red-700"
+                            : "bg-white text-red-700 border-red-300 hover:bg-red-100"
                         }`}
                       >
-                        {st} ({count})
+                        Overdue ({alertBuckets.overdue.length})
                       </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Tabular Bookings Control Grid */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-100/90 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
-                      <th className="py-2.5 px-3 font-bold">Ref & Status</th>
-                      <th className="py-2.5 px-3 font-bold">
-                        Customer & Event
-                      </th>
-                      <th className="py-2.5 px-3 font-bold">
-                        Drop-Off / Pick-Up
-                      </th>
-                      <th className="py-2.5 px-3 font-bold">
-                        Site & Conditions
-                      </th>
-                      <th className="py-2.5 px-3 font-bold">
-                        Allocated Physical Unit(s)
-                      </th>
-                      <th className="py-2.5 px-3 font-bold">
-                        Driver Dispatch (Del / Col)
-                      </th>
-                      <th className="py-2.5 px-3 font-bold text-right">
-                        Total & POD
-                      </th>
-                      <th className="py-2.5 px-3 font-bold text-right">
-                        Controls
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {filteredBookings.map((bk) => (
-                      <tr
-                        key={bk.id}
-                        className={`hover:bg-slate-50/90 align-top ${
-                          bk.status === "Pending Approval" ||
-                          bk.status === "Change Requested"
-                            ? "bg-amber-50/30"
-                            : ""
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQuickFilter((prev) =>
+                            prev === "COLLECTION_DUE" ? "NONE" : "COLLECTION_DUE"
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                          quickFilter === "COLLECTION_DUE"
+                            ? "bg-amber-600 text-white border-amber-700"
+                            : "bg-white text-amber-800 border-amber-300 hover:bg-amber-100"
                         }`}
                       >
-                        {/* Col 1: Ref & Status Dropdown */}
-                        <td className="py-3 px-3 whitespace-nowrap space-y-1.5">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono font-bold text-slate-900 bg-slate-100 border border-slate-300 px-1.5 py-0.5 rounded">
-                              {bk.bookingReference}
-                            </span>
-                            {(bk.status === "Pending Approval" ||
-                              bk.status === "Awaiting Deposit & Info") && (
-                              <button
-                                type="button"
-                                onClick={() => handleApproveBooking(bk)}
-                                title={
-                                  bk.status === "Awaiting Deposit & Info"
-                                    ? "Approve Early (Override Deposit/Info Gate)"
-                                    : "One-Click Approve Booking"
-                                }
-                                className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] flex items-center gap-1"
-                              >
-                                <CheckCircle2 className="w-3 h-3" />
-                                {bk.status === "Awaiting Deposit & Info"
-                                  ? "Approve Early"
-                                  : "Approve"}
-                              </button>
-                            )}
-                          </div>
-                          <select
-                            aria-label="Status"
-                            value={bk.status}
-                            onChange={(e) =>
-                              saveBooking({
-                                ...bk,
-                                status: e.target.value as BookingStatus,
-                              })
-                            }
-                            className={`w-full rounded border px-2 py-1 text-[11px] font-bold ${
-                              bk.status === "Awaiting Deposit & Info"
-                                ? "bg-orange-100 text-orange-950 border-orange-300"
-                                : bk.status === "Pending Approval"
-                                ? "bg-amber-100 text-amber-950 border-amber-300"
-                                : bk.status === "Completed"
-                                ? "bg-slate-100 text-slate-700 border-slate-300"
-                                : bk.status === "Cancelled"
-                                ? "bg-red-50 text-red-800 border-red-200"
-                                : "bg-sky-50 text-[#12458D] border-sky-200"
-                            }`}
-                          >
-                            {ALL_STATUSES.map((st) => (
-                              <option key={st} value={st}>
-                                {st}
-                              </option>
-                            ))}
-                          </select>
+                        Collection Due ({alertBuckets.collectionDue.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQuickFilter((prev) =>
+                            prev === "NEEDS_UNIT" ? "NONE" : "NEEDS_UNIT"
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                          quickFilter === "NEEDS_UNIT"
+                            ? "bg-[#12458D] text-white border-[#12458D]"
+                            : "bg-white text-[#12458D] border-sky-300 hover:bg-sky-100"
+                        }`}
+                      >
+                        Needs Unit ({alertBuckets.needsUnit.length})
+                      </button>
+                      {quickFilter !== "NONE" && (
+                        <button
+                          type="button"
+                          onClick={() => setQuickFilter("NONE")}
+                          className="px-2 py-1 rounded text-[11px] font-semibold text-slate-600 hover:text-slate-900 underline"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
 
-                          {(bk.createdByAdmin ||
-                            bk.status === "Awaiting Deposit & Info" ||
-                            bk.depositAmount !== undefined) && (
-                            <div className="space-y-1 pt-0.5">
-                              <div className="flex flex-wrap gap-1 text-[10px]">
-                                <span
-                                  className={`px-1.5 py-0.5 rounded font-bold ${
-                                    bk.depositPaid
-                                      ? "bg-emerald-100 text-emerald-800"
-                                      : "bg-red-100 text-red-800"
-                                  }`}
-                                >
-                                  {bk.depositPaid
-                                    ? `Deposit Paid (£${(
-                                        bk.depositAmount || 100
-                                      ).toFixed(0)})`
-                                    : `Deposit Due (£${(
-                                        bk.depositAmount || 100
-                                      ).toFixed(0)})`}
-                                </span>
-                                <span
-                                  className={`px-1.5 py-0.5 rounded font-bold ${
-                                    bk.questionnaireCompleted
-                                      ? "bg-emerald-100 text-emerald-800"
-                                      : "bg-amber-100 text-amber-800"
-                                  }`}
-                                >
-                                  {bk.questionnaireCompleted
-                                    ? "Info Done"
-                                    : "Info Pending"}
-                                </span>
-                              </div>
-                              {!bk.depositPaid && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    {alertBuckets.overdue.map((bk) => (
+                      <button
+                        key={`ov-${bk.id}`}
+                        type="button"
+                        onClick={() => setSelectedBookingForModal(bk)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white font-mono font-bold transition"
+                      >
+                        {bk.bookingReference}
+                        <span className="font-sans font-semibold text-red-100">
+                          · Overdue ({bk.pickUpDate})
+                        </span>
+                      </button>
+                    ))}
+                    {alertBuckets.collectionDue.map((bk) => (
+                      <button
+                        key={`due-${bk.id}`}
+                        type="button"
+                        onClick={() => setSelectedBookingForModal(bk)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-mono font-bold transition"
+                      >
+                        {bk.bookingReference}
+                        <span className="font-sans font-semibold">
+                          · Collect {bk.pickUpDate === todayIso ? "Today" : bk.pickUpDate}
+                        </span>
+                      </button>
+                    ))}
+                    {alertBuckets.needsUnit.map((bk) => (
+                      <button
+                        key={`nu-${bk.id}`}
+                        type="button"
+                        onClick={() => setSelectedBookingForModal(bk)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white hover:bg-sky-50 text-[#12458D] border border-sky-300 font-mono font-bold transition"
+                      >
+                        {bk.bookingReference}
+                        <span className="font-sans font-semibold">
+                          · Needs Unit
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+                {/* Table Filter Toolbar */}
+                <div className="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                  <div className="relative w-80">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Filter ref, customer, postcode, event..."
+                      className="w-full rounded border border-slate-300 bg-white pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:border-[#12458D] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Filter className="w-3.5 h-3.5 text-slate-400 mr-1" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatusFilter("ALL");
+                        setQuickFilter("NONE");
+                      }}
+                      className={`px-2.5 py-1 rounded text-[11px] font-bold transition ${
+                        statusFilter === "ALL" && quickFilter === "NONE"
+                          ? "bg-slate-900 text-white"
+                          : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      All ({bookings.length})
+                    </button>
+                    {ALL_STATUSES.map((st) => {
+                      const count = bookings.filter(
+                        (b) => b.status === st
+                      ).length;
+                      if (count === 0 && st !== "Pending Approval") return null;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setStatusFilter(st)}
+                          className={`px-2.5 py-1 rounded text-[11px] font-bold transition ${
+                            statusFilter === st
+                              ? "bg-[#12458D] text-white"
+                              : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          {st} ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Tabular Bookings Control Grid */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-100/90 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                        <th className="py-2.5 px-3 font-bold">Ref & Status</th>
+                        <th className="py-2.5 px-3 font-bold">
+                          Customer & Event
+                        </th>
+                        <th className="py-2.5 px-3 font-bold">
+                          Drop Off / Collection
+                        </th>
+                        <th className="py-2.5 px-3 font-bold">
+                          Site & Conditions
+                        </th>
+                        <th className="py-2.5 px-3 font-bold">
+                          Allocated Physical Unit(s)
+                        </th>
+                        <th className="py-2.5 px-3 font-bold">
+                          Driver Dispatch (Del / Col)
+                        </th>
+                        <th className="py-2.5 px-3 font-bold text-right">
+                          Total & POD
+                        </th>
+                        <th className="py-2.5 px-3 font-bold text-right">
+                          Controls
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {filteredBookings.map((bk) => {
+                        const { isOverdue, isDueSoon, diffDays } =
+                          getCollectionUrgency(bk);
+                        const rowHighlightClass = isOverdue
+                          ? "bg-red-50/70 border-l-4 border-l-red-500"
+                          : isDueSoon
+                          ? diffDays === 0
+                            ? "bg-amber-50/70 border-l-4 border-l-amber-500"
+                            : "bg-sky-50/60 border-l-4 border-l-sky-400"
+                          : bk.status === "Pending Approval" ||
+                            bk.status === "Change Requested"
+                          ? "bg-amber-50/30"
+                          : "";
+
+                        return (
+                          <tr
+                            key={bk.id}
+                            className={`hover:bg-slate-50/90 align-top ${rowHighlightClass}`}
+                          >
+                            {/* Col 1: Ref & Status Dropdown */}
+                            <td className="py-3 px-3 whitespace-nowrap space-y-1.5">
+                              <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
-                                  onClick={() => handleMarkDepositPaid(bk)}
-                                  className="w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-bold transition"
+                                  onClick={() => setSelectedBookingForModal(bk)}
+                                  title="Open booking details"
+                                  className="font-mono font-bold text-slate-900 bg-slate-100 hover:bg-sky-50 hover:text-[#12458D] hover:border-sky-300 border border-slate-300 px-1.5 py-0.5 rounded transition cursor-pointer"
                                 >
-                                  <CreditCard className="w-3 h-3" />
-                                  Mark Deposit Paid (BACS)
+                                  {bk.bookingReference}
                                 </button>
-                              )}
-                            </div>
-                          )}
-                        </td>
-
-                        {/* Col 2: Customer & Event */}
-                        <td className="py-3 px-3">
-                          <div className="font-bold text-slate-900">
-                            {bk.customerFirstName} {bk.customerLastName}
-                          </div>
-                          {bk.companyName && (
-                            <div className="text-[11px] font-semibold text-[#12458D]">
-                              {bk.companyName}
-                            </div>
-                          )}
-                          <div className="text-[11px] text-slate-500">
-                            {bk.customerPhone}
-                          </div>
-                          {bk.eventName && (
-                            <div className="mt-1 inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
-                              {bk.eventName}
-                            </div>
-                          )}
-                          {bk.customerChangeRequestNote && (
-                            <div className="mt-1 p-1.5 rounded bg-purple-100 text-purple-900 text-[10px] font-semibold flex items-center gap-1">
-                              <AlertCircle className="w-3 h-3 shrink-0" />
-                              {bk.customerChangeRequestNote}
-                            </div>
-                          )}
-                        </td>
-
-                        {/* Col 3: Dates */}
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="font-semibold text-slate-900">
-                            <span className="text-emerald-700 font-bold">
-                              IN:
-                            </span>{" "}
-                            {bk.dropOffDate}
-                          </div>
-                          <div className="font-semibold text-slate-900">
-                            <span className="text-indigo-700 font-bold">
-                              OUT:
-                            </span>{" "}
-                            {bk.pickUpDate}
-                          </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">
-                            {bk.hireDays} {bk.hireDays === 1 ? "night" : "nights"}
-                          </div>
-                        </td>
-
-                        {/* Col 4: Delivery Postcode & Site Assessment */}
-                        <td className="py-3 px-3">
-                          <div className="font-bold text-slate-900">
-                            {bk.deliveryAddress.city},{" "}
-                            <span className="font-mono bg-slate-100 px-1 rounded">
-                              {bk.deliveryAddress.postCode}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-slate-500 truncate max-w-[170px]">
-                            {bk.deliveryAddress.street1}
-                          </div>
-                          <div className="text-[10px] text-slate-500 mt-1">
-                            {bk.locationAccess} • {bk.surfaceType} (
-                            {bk.surfaceLevel})
-                          </div>
-                        </td>
-
-                        {/* Col 5: Physical Trailer Unit Allocation */}
-                        <td className="py-3 px-3 space-y-1.5 min-w-[210px]">
-                          {bk.trailers.map((tr) => {
-                            const categoryUnits = units.filter(
-                              (u) => u.categoryId === tr.categoryId
-                            );
-                            return (
-                              <div
-                                key={tr.itemId}
-                                className="p-1.5 rounded bg-slate-50 border border-slate-200 space-y-1"
-                              >
-                                <div className="flex items-center justify-between gap-1 text-[10px]">
-                                  <span className="font-bold text-slate-800 truncate">
-                                    {tr.categoryName}
-                                  </span>
-                                  <span className="text-[#12458D] font-semibold shrink-0">
-                                    {tr.storageTemperature.split(" ")[0]}
-                                  </span>
-                                </div>
-                                <select
-                                  aria-label="Allocated Unit"
-                                  value={tr.allocatedUnitId || ""}
-                                  onChange={(e) =>
-                                    handleSwapAllocatedUnit(
-                                      bk,
-                                      tr.itemId,
-                                      e.target.value
-                                    )
-                                  }
-                                  className="w-full rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-mono font-bold text-slate-900"
-                                >
-                                  <option value="">-- Unassigned --</option>
-                                  {categoryUnits.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                      #{u.unitCode} ({u.registrationPlate})
-                                    </option>
-                                  ))}
-                                </select>
+                                {(bk.status === "Pending Approval" ||
+                                  bk.status === "Awaiting Deposit & Info") && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleApproveBooking(bk)}
+                                    title={
+                                      bk.status === "Awaiting Deposit & Info"
+                                        ? "Approve Early (Override Deposit/Info Gate)"
+                                        : "One-Click Approve Booking"
+                                    }
+                                    className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] flex items-center gap-1"
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    {bk.status === "Awaiting Deposit & Info"
+                                      ? "Approve Early"
+                                      : "Approve"}
+                                  </button>
+                                )}
                               </div>
-                            );
-                          })}
-                        </td>
+                              <select
+                                aria-label="Status"
+                                value={bk.status}
+                                onChange={(e) =>
+                                  saveBooking({
+                                    ...bk,
+                                    status: e.target.value as BookingStatus,
+                                  })
+                                }
+                                className={`w-full rounded border px-2 py-1 text-[11px] font-bold ${
+                                  bk.status === "Awaiting Deposit & Info"
+                                    ? "bg-orange-100 text-orange-950 border-orange-300"
+                                    : bk.status === "Pending Approval"
+                                    ? "bg-amber-100 text-amber-950 border-amber-300"
+                                    : bk.status === "Completed"
+                                    ? "bg-slate-100 text-slate-700 border-slate-300"
+                                    : bk.status === "Cancelled"
+                                    ? "bg-red-50 text-red-800 border-red-200"
+                                    : "bg-sky-50 text-[#12458D] border-sky-200"
+                                }`}
+                              >
+                                {ALL_STATUSES.map((st) => (
+                                  <option key={st} value={st}>
+                                    {st}
+                                  </option>
+                                ))}
+                              </select>
 
-                        {/* Col 6: Driver Allocation */}
-                        <td className="py-3 px-3 space-y-1.5 min-w-[185px]">
-                          <div className="flex items-center gap-1">
-                            <span className="text-[10px] font-bold text-slate-400 w-7">
-                              DEL:
-                            </span>
-                            <select
-                              aria-label="Delivery Driver"
-                              value={bk.deliveryDriverId || ""}
-                              onChange={(e) =>
-                                handleAssignDeliveryDriver(bk, e.target.value)
-                              }
-                              className="flex-1 rounded border border-slate-300 bg-white px-1.5 py-1 text-[11px] font-semibold text-slate-900"
-                            >
-                              <option value="">Unassigned</option>
-                              {drivers.map((drv) => (
-                                <option key={drv.uid} value={drv.uid}>
-                                  {drv.firstName} {drv.lastName}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <span className="text-[10px] font-bold text-slate-400 w-7">
-                              COL:
-                            </span>
-                            <select
-                              aria-label="Collection Driver"
-                              value={
-                                bk.collectionDriverId ||
-                                bk.deliveryDriverId ||
-                                ""
-                              }
-                              onChange={(e) =>
-                                handleAssignCollectionDriver(bk, e.target.value)
-                              }
-                              className="flex-1 rounded border border-slate-300 bg-white px-1.5 py-1 text-[11px] font-semibold text-slate-900"
-                            >
-                              <option value="">Unassigned</option>
-                              {drivers.map((drv) => (
-                                <option key={drv.uid} value={drv.uid}>
-                                  {drv.firstName} {drv.lastName}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </td>
+                              {(bk.createdByAdmin ||
+                                bk.status === "Awaiting Deposit & Info" ||
+                                bk.depositAmount !== undefined) && (
+                                <div className="space-y-1 pt-0.5">
+                                  <div className="flex flex-wrap gap-1 text-[10px]">
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded font-bold ${
+                                        bk.depositPaid
+                                          ? "bg-emerald-100 text-emerald-800"
+                                          : "bg-red-100 text-red-800"
+                                      }`}
+                                    >
+                                      {bk.depositPaid
+                                        ? `Deposit Paid (£${(
+                                            bk.depositAmount || 100
+                                          ).toFixed(0)})`
+                                        : `Deposit Due (£${(
+                                            bk.depositAmount || 100
+                                          ).toFixed(0)})`}
+                                    </span>
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded font-bold ${
+                                        bk.questionnaireCompleted
+                                          ? "bg-emerald-100 text-emerald-800"
+                                          : "bg-amber-100 text-amber-800"
+                                      }`}
+                                    >
+                                      {bk.questionnaireCompleted
+                                        ? "Info Done"
+                                        : "Info Pending"}
+                                    </span>
+                                  </div>
+                                  {!bk.depositPaid && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleMarkDepositPaid(bk)}
+                                      className="w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-bold transition"
+                                    >
+                                      <CreditCard className="w-3 h-3" />
+                                      Mark Deposit Paid (BACS)
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </td>
 
-                        {/* Col 7: Financials & POD Status */}
-                        <td className="py-3 px-3 text-right whitespace-nowrap space-y-1">
-                          <div className="font-mono font-extrabold text-slate-900 text-sm">
-                            £{bk.totalPrice.toFixed(2)}
-                          </div>
-                          <div className="flex flex-col items-end gap-0.5">
-                            {bk.deliveryProof ? (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">
-                                <FileSignature className="w-2.5 h-2.5" />
-                                Del POD
-                              </span>
-                            ) : (
-                              <span className="text-[10px] text-slate-400">
-                                No Del POD
-                              </span>
-                            )}
-                            {bk.collectionProof && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[10px] font-bold">
-                                <FileSignature className="w-2.5 h-2.5" />
-                                Col POD
-                              </span>
-                            )}
-                          </div>
-                        </td>
+                            {/* Col 2: Customer & Event */}
+                            <td className="py-3 px-3">
+                              <div className="font-bold text-slate-900">
+                                {bk.customerFirstName} {bk.customerLastName}
+                              </div>
+                              {bk.companyName && (
+                                <div className="text-[11px] font-semibold text-[#12458D]">
+                                  {bk.companyName}
+                                </div>
+                              )}
+                              <div className="text-[11px] text-slate-500">
+                                {bk.customerPhone}
+                              </div>
+                              {bk.eventName && (
+                                <div className="mt-1 inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
+                                  {bk.eventName}
+                                </div>
+                              )}
+                              {bk.customerChangeRequestNote && (
+                                <div className="mt-1 p-1.5 rounded bg-purple-100 text-purple-900 text-[10px] font-semibold flex items-center gap-1">
+                                  <AlertCircle className="w-3 h-3 shrink-0" />
+                                  {bk.customerChangeRequestNote}
+                                </div>
+                              )}
+                            </td>
 
-                        {/* Col 8: Actions */}
-                        <td className="py-3 px-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedBookingForModal(bk)}
-                              title="Inspect all 24 booking fields & POD signatures"
-                              className="px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1 transition"
-                            >
-                              <Eye className="w-3 h-3" />
-                              Inspect
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => deleteBooking(bk.id)}
-                              title="Delete Booking"
-                              className="p-1.5 rounded border border-slate-200 text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                            {/* Col 3: Dates */}
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              <div className="font-semibold text-slate-900">
+                                <span className="text-emerald-700 font-bold">
+                                  Drop Off:
+                                </span>{" "}
+                                {bk.dropOffDate}
+                              </div>
+                              <div className="font-semibold text-slate-900">
+                                <span className="text-indigo-700 font-bold">
+                                  Collection:
+                                </span>{" "}
+                                {bk.pickUpDate}
+                              </div>
+                              <div className="text-[11px] text-slate-500 mt-0.5">
+                                {bk.hireDays}{" "}
+                                {bk.hireDays === 1 ? "night" : "nights"}
+                              </div>
+                              {isOverdue && (
+                                <span className="mt-1 inline-block px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-extrabold tracking-wide">
+                                  OVERDUE COLLECTION
+                                </span>
+                              )}
+                              {isDueSoon && (
+                                <span
+                                  className={`mt-1 inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                    diffDays === 0
+                                      ? "bg-amber-500 text-slate-950"
+                                      : "bg-sky-100 text-sky-900 border border-sky-300"
+                                  }`}
+                                >
+                                  {diffDays === 0
+                                    ? "Collect Today"
+                                    : "Collect Soon"}
+                                </span>
+                              )}
+                            </td>
+
+                            {/* Col 4: Delivery Postcode & Site Assessment */}
+                            <td className="py-3 px-3">
+                              <div className="font-bold text-slate-900">
+                                {bk.deliveryAddress.city},{" "}
+                                <span className="font-mono bg-slate-100 px-1 rounded">
+                                  {bk.deliveryAddress.postCode}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-500 truncate max-w-[170px]">
+                                {bk.deliveryAddress.street1}
+                              </div>
+                              <div className="text-[10px] text-slate-500 mt-1">
+                                {bk.locationAccess} • {bk.surfaceType} (
+                                {bk.surfaceLevel})
+                              </div>
+                            </td>
+
+                            {/* Col 5: Physical Trailer Unit Allocation */}
+                            <td className="py-3 px-3 space-y-1.5 min-w-[215px]">
+                              {bk.trailers.map((tr) => {
+                                const availableUnits =
+                                  getAvailableUnitsForCategory(
+                                    tr.categoryId,
+                                    bk.dropOffDate,
+                                    bk.pickUpDate,
+                                    units,
+                                    bookings,
+                                    blockouts,
+                                    bk.id
+                                  );
+                                const availableIds = new Set(
+                                  availableUnits.map((u) => u.id)
+                                );
+                                const otherUnits = units.filter(
+                                  (u) =>
+                                    u.categoryId === tr.categoryId &&
+                                    !availableIds.has(u.id)
+                                );
+                                const needsUnit = !tr.allocatedUnitId;
+
+                                return (
+                                  <div
+                                    key={tr.itemId}
+                                    className={`p-1.5 rounded border space-y-1 ${
+                                      needsUnit
+                                        ? "bg-amber-50/80 border-amber-400"
+                                        : "bg-slate-50 border-slate-200"
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-1 text-[10px]">
+                                      <span className="font-bold text-slate-800 truncate">
+                                        {tr.categoryName}
+                                      </span>
+                                      <span className="text-[#12458D] font-semibold shrink-0">
+                                        {tr.storageTemperature.split(" ")[0]}
+                                      </span>
+                                    </div>
+                                    {needsUnit && (
+                                      <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 text-[10px] font-bold">
+                                        ⚠ Needs Unit
+                                      </div>
+                                    )}
+                                    <select
+                                      aria-label="Allocated Unit"
+                                      value={tr.allocatedUnitId || ""}
+                                      onChange={(e) =>
+                                        handleSwapAllocatedUnit(
+                                          bk,
+                                          tr.itemId,
+                                          e.target.value
+                                        )
+                                      }
+                                      className={`w-full rounded border px-1.5 py-0.5 text-[11px] font-mono font-bold text-slate-900 ${
+                                        needsUnit
+                                          ? "border-amber-400 bg-white"
+                                          : "border-slate-300 bg-white"
+                                      }`}
+                                    >
+                                      <option value="">-- Unassigned --</option>
+                                      {availableUnits.length > 0 && (
+                                        <optgroup label="Available for Dates">
+                                          {availableUnits.map((u) => (
+                                            <option key={u.id} value={u.id}>
+                                              ✓ #{u.unitCode} (
+                                              {u.registrationPlate})
+                                            </option>
+                                          ))}
+                                        </optgroup>
+                                      )}
+                                      {otherUnits.length > 0 && (
+                                        <optgroup label="Unavailable / Retired">
+                                          {otherUnits.map((u) => (
+                                            <option key={u.id} value={u.id}>
+                                              #{u.unitCode} (
+                                              {u.registrationPlate}) ·{" "}
+                                              {u.status}
+                                            </option>
+                                          ))}
+                                        </optgroup>
+                                      )}
+                                    </select>
+                                  </div>
+                                );
+                              })}
+                            </td>
+
+                            {/* Col 6: Driver Allocation */}
+                            <td className="py-3 px-3 space-y-1.5 min-w-[195px]">
+                              {bk.trailers.length > 1 ? (
+                                bk.trailers.map((tr, idx) => {
+                                  const delVal =
+                                    tr.deliveryDriverId !== undefined
+                                      ? tr.deliveryDriverId || ""
+                                      : bk.deliveryDriverId || "";
+                                  const colVal =
+                                    tr.collectionDriverId !== undefined
+                                      ? tr.collectionDriverId || delVal
+                                      : bk.collectionDriverId || delVal;
+                                  const unitLabel = tr.allocatedUnitCode
+                                    ? `#${tr.allocatedUnitCode}`
+                                    : `Trailer #${idx + 1}`;
+                                  return (
+                                    <div
+                                      key={tr.itemId}
+                                      className="p-1.5 rounded bg-slate-50 border border-slate-200 space-y-1"
+                                    >
+                                      <div className="text-[10px] font-bold text-slate-700 font-mono truncate">
+                                        {unitLabel}
+                                      </div>
+                                      <div className="flex items-center gap-1">
+                                        <span className="text-[10px] font-bold text-slate-400 w-7">
+                                          DEL:
+                                        </span>
+                                        <select
+                                          aria-label={`Delivery Driver ${unitLabel}`}
+                                          value={delVal}
+                                          onChange={(e) =>
+                                            handleAssignDeliveryDriver(
+                                              bk,
+                                              e.target.value,
+                                              tr.itemId
+                                            )
+                                          }
+                                          className="flex-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-900"
+                                        >
+                                          <option value="">Unassigned</option>
+                                          {drivers.map((drv) => (
+                                            <option
+                                              key={drv.uid}
+                                              value={drv.uid}
+                                            >
+                                              {drv.firstName} {drv.lastName}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                      <div className="flex items-center gap-1">
+                                        <span className="text-[10px] font-bold text-slate-400 w-7">
+                                          COL:
+                                        </span>
+                                        <select
+                                          aria-label={`Collection Driver ${unitLabel}`}
+                                          value={colVal}
+                                          onChange={(e) =>
+                                            handleAssignCollectionDriver(
+                                              bk,
+                                              e.target.value,
+                                              tr.itemId
+                                            )
+                                          }
+                                          className="flex-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-900"
+                                        >
+                                          <option value="">Unassigned</option>
+                                          {drivers.map((drv) => (
+                                            <option
+                                              key={drv.uid}
+                                              value={drv.uid}
+                                            >
+                                              {drv.firstName} {drv.lastName}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                    </div>
+                                  );
+                                })
+                              ) : (
+                                <>
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-[10px] font-bold text-slate-400 w-7">
+                                      DEL:
+                                    </span>
+                                    <select
+                                      aria-label="Delivery Driver"
+                                      value={bk.deliveryDriverId || ""}
+                                      onChange={(e) =>
+                                        handleAssignDeliveryDriver(
+                                          bk,
+                                          e.target.value
+                                        )
+                                      }
+                                      className="flex-1 rounded border border-slate-300 bg-white px-1.5 py-1 text-[11px] font-semibold text-slate-900"
+                                    >
+                                      <option value="">Unassigned</option>
+                                      {drivers.map((drv) => (
+                                        <option key={drv.uid} value={drv.uid}>
+                                          {drv.firstName} {drv.lastName}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-[10px] font-bold text-slate-400 w-7">
+                                      COL:
+                                    </span>
+                                    <select
+                                      aria-label="Collection Driver"
+                                      value={
+                                        bk.collectionDriverId ||
+                                        bk.deliveryDriverId ||
+                                        ""
+                                      }
+                                      onChange={(e) =>
+                                        handleAssignCollectionDriver(
+                                          bk,
+                                          e.target.value
+                                        )
+                                      }
+                                      className="flex-1 rounded border border-slate-300 bg-white px-1.5 py-1 text-[11px] font-semibold text-slate-900"
+                                    >
+                                      <option value="">Unassigned</option>
+                                      {drivers.map((drv) => (
+                                        <option key={drv.uid} value={drv.uid}>
+                                          {drv.firstName} {drv.lastName}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                </>
+                              )}
+                            </td>
+
+                            {/* Col 7: Financials & POD Status */}
+                            <td className="py-3 px-3 text-right whitespace-nowrap space-y-1">
+                              <div className="font-mono font-extrabold text-slate-900 text-sm">
+                                £{getBookingTotalsWithVat(bk, vatRate).totalPrice.toFixed(2)}
+                              </div>
+                              <div className="flex flex-col items-end gap-0.5">
+                                {bk.deliveryProof ? (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">
+                                    <FileSignature className="w-2.5 h-2.5" />
+                                    Del POD
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-slate-400">
+                                    No Del POD
+                                  </span>
+                                )}
+                                {bk.collectionProof && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[10px] font-bold">
+                                    <FileSignature className="w-2.5 h-2.5" />
+                                    Col POD
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Col 8: Actions */}
+                            <td className="py-3 px-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedBookingForModal(bk)}
+                                  title="View all booking fields & POD signatures"
+                                  className="px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1 transition"
+                                >
+                                  <Eye className="w-3 h-3" />
+                                  View
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteBooking(bk.id)}
+                                  title="Delete Booking"
+                                  className="p-1.5 rounded border border-slate-200 text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}
@@ -1933,12 +2408,30 @@ export default function AdminDashboardPage() {
                               <select
                                 aria-label="Unit Status"
                                 value={u.status}
-                                onChange={(e) =>
-                                  saveUnit({
-                                    ...u,
-                                    status: e.target.value as TrailerUnitStatus,
-                                  })
-                                }
+                                onChange={(e) => {
+                                  const nextStatus = e.target
+                                    .value as TrailerUnitStatus;
+                                  if (
+                                    nextStatus === "Retired" &&
+                                    u.status !== "Retired"
+                                  ) {
+                                    setUnitToRetire(u);
+                                  } else if (
+                                    u.status === "Retired" &&
+                                    nextStatus !== "Retired"
+                                  ) {
+                                    saveUnit({
+                                      ...u,
+                                      status: nextStatus,
+                                      archivedAt: null,
+                                    });
+                                  } else {
+                                    saveUnit({
+                                      ...u,
+                                      status: nextStatus,
+                                    });
+                                  }
+                                }}
                                 className="rounded border border-slate-300 px-2 py-1 text-xs font-bold bg-white"
                               >
                                 <option value="Available">Available</option>
@@ -1956,14 +2449,33 @@ export default function AdminDashboardPage() {
                                   <Eye className="w-3.5 h-3.5" />
                                   Manage
                                 </Link>
-                                <button
-                                  type="button"
-                                  onClick={() => setUnitToDelete(u)}
-                                  className="text-slate-400 hover:text-red-600 p-1"
-                                  title="Remove unit"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
+                                {u.status === "Retired" ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      saveUnit({
+                                        ...u,
+                                        status: "Available",
+                                        archivedAt: null,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-emerald-300 bg-emerald-50 text-emerald-800 font-bold hover:bg-emerald-100 transition"
+                                    title="Unretire unit and restore to Available"
+                                  >
+                                    <ArchiveRestore className="w-3.5 h-3.5" />
+                                    Unretire
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setUnitToRetire(u)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-300 bg-amber-50 text-amber-900 font-bold hover:bg-amber-100 transition"
+                                    title="Retire unit"
+                                  >
+                                    <Archive className="w-3.5 h-3.5" />
+                                    Retire
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -2034,10 +2546,8 @@ export default function AdminDashboardPage() {
                   previewCat.deliveryFee +
                   (previewCat.depositAmount ?? 0)
                 : 0;
-            const previewVat = Number((previewNetWithDelivery * 0.2).toFixed(2));
-            const previewTotalIncVat = Number(
-              (previewNetWithDelivery + previewVat).toFixed(2)
-            );
+            const { vatAmount: previewVat, totalPrice: previewTotalIncVat } =
+              calculateVatForNet(previewNetWithDelivery, vatRate);
 
             const applyPreset = (startDayOfWeek: number, nights: number) => {
               const base = new Date();
@@ -2372,7 +2882,7 @@ export default function AdminDashboardPage() {
                           </div>
                           <div>
                             <span className="text-[10px] uppercase text-slate-500 block">
-                              VAT (20%)
+                              VAT ({vatRate}%)
                             </span>
                             <span className="font-mono font-bold text-slate-900">
                               £{previewVat.toFixed(2)}
@@ -2412,6 +2922,11 @@ export default function AdminDashboardPage() {
               onDeleteCustomer={deleteUserProfile}
               onSelectBooking={setSelectedBookingForModal}
             />
+          )}
+
+          {/* VIEW 6: APPLICATION SETTINGS */}
+          {activeTab === "settings" && (
+            <ApplicationSettingsPanel initialSection={settingsSection} />
           )}
         </div>
       </div>
@@ -2919,56 +3434,110 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* Modal: Confirm Remove Unit */}
-      {unitToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl border border-slate-200">
-            <h3 className="text-sm font-bold text-slate-900">
-              Remove Unit #{unitToDelete.unitCode}?
-            </h3>
-            <p className="text-xs text-slate-600">
-              Are you sure you want to permanently remove{" "}
-              <strong>{unitToDelete.name}</strong> from your fleet?
-            </p>
-            {bookings.some(
-              (b) =>
-                b.status !== "Cancelled" &&
-                b.status !== "Completed" &&
-                b.trailers.some((t) => t.allocatedUnitId === unitToDelete.id)
-            ) && (
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-900">
-                <strong>Warning:</strong> This unit has active or upcoming
-                bookings allocated to it. Consider setting its status to{" "}
-                <strong>Retired</strong> instead or reallocating those bookings
-                first.
+      {/* Modal: Confirm Retire Unit */}
+      {unitToRetire && (() => {
+        const affectedBookings = bookings.filter(
+          (b) =>
+            b.status !== "Cancelled" &&
+            b.status !== "Completed" &&
+            b.trailers.some((t) => t.allocatedUnitId === unitToRetire.id)
+        );
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+            <div className="bg-white rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl border border-slate-200">
+              <div className="flex items-center gap-2">
+                <Archive className="w-5 h-5 text-amber-600 shrink-0" />
+                <h3 className="text-sm font-bold text-slate-900">
+                  Retire Unit #{unitToRetire.unitCode}?
+                </h3>
               </div>
-            )}
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setUnitToDelete(null)}
-                className="px-3 py-1.5 rounded border border-slate-300 text-xs font-semibold text-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await deleteUnit(unitToDelete.id);
-                  setUnitToDelete(null);
-                }}
-                className="px-3 py-1.5 rounded bg-red-600 text-white text-xs font-bold hover:bg-red-700"
-              >
-                Remove Unit
-              </button>
+              <p className="text-xs text-slate-600">
+                Retiring <strong>{unitToRetire.name}</strong> will mark it as{" "}
+                <strong>Retired</strong> and remove it from active availability.
+                You can unretire it later if needed.
+              </p>
+              {affectedBookings.length > 0 && (
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-2">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    Warning: {affectedBookings.length} active/upcoming{" "}
+                    {affectedBookings.length === 1 ? "booking" : "bookings"}{" "}
+                    affected
+                  </p>
+                  <p>
+                    Retiring this unit will unlink all linked bookings, leaving
+                    them with no unit allocated until you assign another unit:
+                  </p>
+                  <ul className="space-y-1 max-h-32 overflow-y-auto bg-white/80 rounded border border-amber-200 p-2">
+                    {affectedBookings.map((bk) => (
+                      <li
+                        key={bk.id}
+                        className="flex items-center justify-between gap-2 text-[11px]"
+                      >
+                        <span className="font-mono font-bold text-slate-900">
+                          {bk.bookingReference}
+                        </span>
+                        <span className="text-slate-700 truncate">
+                          {bk.customerFirstName} {bk.customerLastName}
+                        </span>
+                        <span className="text-slate-500 font-mono shrink-0">
+                          {bk.dropOffDate}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setUnitToRetire(null)}
+                  className="px-3 py-1.5 rounded border border-slate-300 text-xs font-semibold text-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await saveUnit({
+                      ...unitToRetire,
+                      status: "Retired",
+                      archivedAt: new Date().toISOString(),
+                    });
+                    for (const bk of affectedBookings) {
+                      await saveBooking({
+                        ...bk,
+                        trailers: bk.trailers.map((t) =>
+                          t.allocatedUnitId === unitToRetire.id
+                            ? {
+                                ...t,
+                                allocatedUnitId: null,
+                                allocatedUnitCode: null,
+                              }
+                            : t
+                        ),
+                      });
+                    }
+                    setUnitToRetire(null);
+                  }}
+                  className="px-3 py-1.5 rounded bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
+                >
+                  Confirm Retire Unit
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       <AdminPhoneBookingModal
         isOpen={showPhoneBookingModal}
         onClose={() => setShowPhoneBookingModal(false)}
+      />
+
+      <LivePricingSimulatorModal
+        isOpen={showPricingSimulatorModal}
+        onClose={() => setShowPricingSimulatorModal(false)}
       />
     </div>
   );
