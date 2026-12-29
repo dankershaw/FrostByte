@@ -175,7 +175,7 @@ function DriverJobCard({
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 font-mono font-semibold text-rose-700 hover:text-rose-800 hover:underline"
               >
-                ///{w3wNormalized}
+                {`///${w3wNormalized}`}
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>
@@ -348,6 +348,7 @@ export default function DriverPanelPage() {
         <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             {currentUser.photoURL ? (
+              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={currentUser.photoURL}
                 alt={`${currentUser.firstName} ${currentUser.lastName}`}
